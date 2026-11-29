@@ -112,6 +112,7 @@ export default function StudentMonthlyResultPage(){
        </div>
       </section>
       {topAchievers.length>0&&<section className="monthly-result-card monthly-result-achievers" aria-label={`${snapshot.monthLabel} top three achievers`}><div className="monthly-result-section-heading"><div><span>MONTHLY HONOURS</span><h2>Top 3 achievers</h2></div><strong>★</strong></div><p className="monthly-result-achievers-intro">Celebrating the students who led this month’s performance.</p><div className="monthly-result-achiever-grid">{topAchievers.map((student,index)=><article key={`${student.rank}-${student.name}-${index}`} className={`monthly-result-achiever monthly-result-achiever-${index+1}`}><span aria-hidden="true">{index===0?"🥇":index===1?"🥈":"🥉"}</span><div><small>{student.rank===1?"TOP ACHIEVER":`RANK ${student.rank}`}</small><strong>{student.name}</strong><em>{student.className||"RACER ACADEMY"}</em></div></article>)}</div></section>}
+      <StudentAssessmentChart snapshot={snapshot} />
       <section className="monthly-result-card monthly-result-student-details">
        <div className="monthly-result-section-heading"><div><span>STUDENT INFORMATION</span><h2>Result profile</h2></div><strong>ID</strong></div>
        <div className="monthly-result-mahatest-grid">
@@ -139,6 +140,12 @@ export default function StudentMonthlyResultPage(){
      </>}
   </main>
  );
+}
+function StudentAssessmentChart({snapshot}:{snapshot:MonthlyResultSnapshot}){
+ const entries=[...snapshot.quizzes.map((item)=>({name:item.title,score:item.obtained,total:item.total,date:item.attemptedDate||item.date,kind:"Quiz"})),...snapshot.weeklyTests.map((item)=>({name:item.name,score:item.obtained,total:item.total,date:item.date,kind:"Saturday test"})),...(snapshot.mahaTest.obtained===null?[]:[{name:"Monthly MahaTest",score:snapshot.mahaTest.obtained,total:snapshot.mahaTest.total,date:snapshot.mahaTest.date,kind:"MahaTest"}])].filter((item)=>item.total>0).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+ const points=entries.map((item,index)=>({x:entries.length<2?300:46+index*500/Math.max(1,entries.length-1),y:178-(Math.max(0,Math.min(100,item.score/item.total*100))*1.42),...item}));
+ const line=points.map((point)=>`${point.x},${point.y}`).join(" ");
+ return <section className="monthly-result-card monthly-result-progress-chart" aria-label="Your assessment progress"><div className="monthly-result-section-heading"><div><span>YOUR PROGRESS</span><h2>Marks across this month</h2></div><strong>{entries.length} tests</strong></div><p className="monthly-result-empty">हर quiz, Saturday test और MahaTest में मिले प्रतिशत का क्रमवार graph.</p>{entries.length?<div className="monthly-result-chart-scroll"><svg viewBox="0 0 580 238" role="img" aria-label={`Assessment progress for ${snapshot.student.name}: ${points.map((point)=>`${point.name} ${Math.round(point.score/point.total*100)} percent`).join(", ")}`}><line x1="42" y1="36" x2="556" y2="36"/><line x1="42" y1="107" x2="556" y2="107"/><line x1="42" y1="178" x2="556" y2="178"/><text x="3" y="40">100%</text><text x="10" y="111">50%</text><text x="23" y="182">0%</text>{points.length>1&&<polyline className="monthly-result-chart-line" points={line}/>}{points.map((point,index)=><g key={`${point.name}-${index}`}><circle cx={point.x} cy={point.y} r="5"/><text className="monthly-result-chart-value" x={point.x} y={point.y-12} textAnchor="middle">{Math.round(point.score/point.total*100)}%</text><text x={point.x} y="201" textAnchor="middle">{point.kind}</text><text className="monthly-result-chart-label" x={point.x} y="218" textAnchor="middle">{point.name.length>13?`${point.name.slice(0,12)}…`:point.name}</text></g>)}</svg></div>:<p className="monthly-result-empty">इस महीने अभी graph दिखाने के लिए कोई दर्ज test marks नहीं हैं।</p>}</section>;
 }
 const card:React.CSSProperties={background:"#fff",border:"1px solid #dbe7f5",borderRadius:14,padding:18,marginTop:14,boxShadow:"0 5px 20px rgba(15,23,42,.05)"};const button:React.CSSProperties={border:0,borderRadius:9,padding:"11px 15px",background:"#0b57a3",color:"#fff",fontWeight:800,cursor:"pointer"};
 

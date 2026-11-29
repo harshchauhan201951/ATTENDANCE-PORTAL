@@ -151,6 +151,20 @@
   box-shadow: 0 10px 22px rgba(11, 88, 165, .16);
 }
 .racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-score :is(h2, p, span, strong, small) { color: inherit; }
+.racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-progress-chart { margin-top:12px; padding:16px; }
+.racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-progress-chart .monthly-result-section-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:5px; }
+.racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-progress-chart .monthly-result-section-heading span { color:#0b58a5; font-size:8px; font-weight:900; letter-spacing:1.1px; }
+.racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-progress-chart .monthly-result-section-heading h2 { margin:3px 0 0; color:#18334f; font-size:17px; }
+.racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-progress-chart .monthly-result-section-heading > strong { color:#0b58a5; font-size:11px; }
+.racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-progress-chart .monthly-result-empty { margin:7px 0 10px; color:#64758a; font-size:10px; }
+.racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-chart-scroll { overflow-x:auto; }
+.racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-chart-scroll svg { display:block; width:100%; min-width:390px; height:auto; overflow:visible; }
+.racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-chart-scroll svg line { stroke:#e0e8f1; stroke-width:1; }
+.racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-chart-scroll svg text { fill:#718197; font:10px Arial,sans-serif; }
+.racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-chart-scroll svg .monthly-result-chart-value { fill:#174f99; font-size:11px; font-weight:800; }
+.racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-chart-scroll svg .monthly-result-chart-label { font-size:9px; }
+.racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-chart-scroll svg circle { fill:#d69d2b; stroke:#fff; stroke-width:2; }
+.racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-chart-scroll svg .monthly-result-chart-line { fill:none; stroke:#2667b4; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
 .racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-achievers { margin-top:12px; padding:15px; border-color:#f0dfb0; background:linear-gradient(135deg,#fffdf7,#fff8e8); }
 .racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-achievers .monthly-result-section-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; }
 .racer-student-shell .racer-student-content-area[data-student-route="monthly-result"] .monthly-result-achievers .monthly-result-section-heading span { color:#a56b08; font-size:8px; font-weight:900; letter-spacing:1.2px; }
