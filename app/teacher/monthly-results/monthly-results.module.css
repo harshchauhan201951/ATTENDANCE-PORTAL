@@ -47,13 +47,14 @@
 .resultCard>.assessmentEditGrid{padding-top:10px}
 .resultCard>.pdfButton{margin-top:10px!important}
 @media(max-width:760px){.studentPerformanceGroups{grid-template-columns:1fr}.resultCard{padding:13px!important}}
-.studentPerformanceGroups{grid-template-columns:1fr;gap:8px}
-.studentPerformanceGroups>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 12px;border:1px solid #e5eaf2;border-radius:12px;background:#fff}
+.studentPerformanceGroups{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.studentPerformanceGroups>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;padding:8px 10px;border:1px solid #e5eaf2;border-radius:10px;background:#fff}
 .studentPerformanceGroups>div:nth-child(1){background:#f4f7ff;border-color:#e0e8ff}
 .studentPerformanceGroups>div:nth-child(2){background:#f3faf7;border-color:#dcefe7}
 .studentPerformanceGroups>div:nth-child(3){background:#fffbf1;border-color:#f0e5c6}
 .studentPerformanceGroups>div span{color:#54657e;font-size:11px;font-weight:650}
-.studentPerformanceGroups>div strong{color:#1d3555;font-size:13px;white-space:nowrap}
+.studentPerformanceGroups>div strong{color:#1d3555;font-size:12px;white-space:nowrap}
+@media(max-width:760px){.studentPerformanceGroups{grid-template-columns:repeat(2,minmax(0,1fr))}.studentPerformanceGroups>div{padding:8px}}
 
 /* Desktop result entry: keep one student and all of their marks on a single row. */
 .studentTableHeader{display:none}

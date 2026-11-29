@@ -126,7 +126,7 @@ export async function GET(request: Request) {
     if(monthKey&&(summaryMode==="top"||summaryMode==="all")){
       const [periodRes,resultsRes]=await Promise.all([
         supabaseAdmin.from("monthly_result_periods").select("is_released").eq("month_key",monthKey).maybeSingle(),
-        supabaseAdmin.from("monthly_results").select("percentage,grand_total,snapshot").eq("month_key",monthKey),
+        supabaseAdmin.from("monthly_results").select("student_id,percentage,grand_obtained,grand_total,snapshot").eq("month_key",monthKey),
       ]);
       if(periodRes.error) throw periodRes.error;
       if(resultsRes.error) throw resultsRes.error;
@@ -135,13 +135,18 @@ export async function GET(request: Request) {
          const students=(resultsRes.data||[]).map((row:any)=>{
            const snapshot=row.snapshot||{};
            return {
+             studentId:Number(row.student_id),
              name:String(snapshot.student?.name||"").trim(),
              quizzes:{obtained:Number(snapshot.totals?.quizObtained||0),total:Number(snapshot.totals?.quizTotal||0)},
              weeklyTests:{obtained:Number(snapshot.totals?.weeklyObtained||0),total:Number(snapshot.totals?.weeklyTotal||0)},
              mahaTest:{obtained:snapshot.mahaTest?.obtained??null,total:snapshot.mahaTest?.total??100,attendanceStatus:snapshot.mahaTest?.attendanceStatus||"PENDING"},
+             totalMarks:{obtained:Number(row.grand_obtained??snapshot.totals?.grandObtained??0),total:Number(row.grand_total??snapshot.totals?.grandTotal??0)},
+             percentage:Number(row.percentage??snapshot.totals?.percentage??0),
            };
-         }).filter((student:any)=>student.name).sort((a:any,b:any)=>a.name.localeCompare(b.name,"en"));
-         return NextResponse.json({success:true,monthKey,students});
+         }).filter((student:any)=>student.name).sort((a:any,b:any)=>b.percentage-a.percentage||b.totalMarks.obtained-a.totalMarks.obtained||a.name.localeCompare(b.name,"en"));
+         let position=0;
+         const rankedStudents=students.map((student:any,index:number)=>{if(index===0||student.percentage!==students[index-1].percentage)position=index+1;return {...student,position};});
+         return NextResponse.json({success:true,monthKey,students:rankedStudents});
        }
       const candidates=(resultsRes.data||[]).map((row:any)=>({
         name:String(row.snapshot?.student?.name||"").trim(),
