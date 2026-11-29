@@ -730,6 +730,7 @@ export default function MonthlyResultsPage() {
         doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90, 105, 125); doc.text(subtitle, margin, 36, { maxWidth: pageWidth - margin * 2 });
       };
       let photosByStudent: Record<number, Array<{ name: string; dataUrl: string }>> = {};
+      let skippedPhotoCount = 0;
       if (withPhotos) {
         const teacherId = Number(localStorage.getItem("attendance_teacher_id") || localStorage.getItem("teacher_id") || "0");
         const response = await fetch(`/api/monthly-results/paper-photos?monthKey=${encodeURIComponent(archiveMonthKey)}&teacherId=${encodeURIComponent(String(teacherId))}&allStudents=1`, { cache: "no-store" });
@@ -744,7 +745,12 @@ export default function MonthlyResultsPage() {
           while (photoCursor < rawPhotos.length) {
             const index = photoCursor++;
             const photo = rawPhotos[index];
-            prepared[index] = { ...photo, signedUrl: await paperPhotoAsJpeg(photo.signedUrl) };
+            try {
+              prepared[index] = { ...photo, signedUrl: await paperPhotoAsJpeg(photo.signedUrl) };
+            } catch (error) {
+              skippedPhotoCount++;
+              console.warn("Could not decode a saved MahaTest paper photo for the overall PDF.", error);
+            }
           }
         };
         await Promise.all(Array.from({ length: Math.min(4, rawPhotos.length) }, () => prepareWorker()));
@@ -793,7 +799,7 @@ export default function MonthlyResultsPage() {
         doc.text(`${archiveMonthKey} · ${page} / ${pageCount}`, pageWidth - margin, pageHeight - 9, { align: "right" });
       }
       doc.save(`RACER_ACADEMY_${archiveMonthKey}_OVERALL_MONTHLY_RESULT${withPhotos ? "_WITH_PHOTOS" : ""}.pdf`);
-      setArchiveNotice(withPhotos ? "Overall PDF with student paper photos downloaded." : "Overall PDF without photos downloaded.");
+      setArchiveNotice(withPhotos ? skippedPhotoCount ? `Overall PDF downloaded. ${skippedPhotoCount} unreadable photo${skippedPhotoCount === 1 ? " was" : "s were"} skipped; other student photos are included.` : "Overall PDF with student paper photos downloaded." : "Overall PDF without photos downloaded.");
     } catch (e) { setArchiveError(e instanceof Error ? e.message : "Overall PDF could not be prepared."); }
     finally { setArchiveExporting(""); }
   }

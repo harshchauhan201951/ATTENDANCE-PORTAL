@@ -6,12 +6,16 @@ import { downloadPdfFile } from "../../../lib/download-pdf";
 import { buildFeeReceiptPdf } from "../../../lib/fee-receipt-pdf";
 import { getFeeAmounts } from "../../../lib/fee-amounts";
 import StudentExportOptions from "../_components/student-export-options";
+import { isStudentFeePeriodVisible } from "../../../lib/admission-date";
+import { getMonthlyFeeRate, getStudentClassLabel } from "../../../lib/fee-rates";
+import { getAutomaticMonthlyFeePeriods } from "../../../lib/monthly-fee-period";
 
 type Student = {
   id: number;
   student_name: string | null;
   student_username: string;
   admission_date?: string | null;
+  admission_history?: { date?: string | null; type?: string | null }[] | null;
   is_active?: boolean | null;
   [key: string]: unknown;
 };
@@ -53,60 +57,12 @@ const months = [
   "December",
 ];
 
-function normalizeText(value: unknown): string {
-  return String(value ?? "")
-    .trim()
-    .toLowerCase();
-}
-
 function getStudentClass(student: Student): string {
-  const possibleKeys = [
-    "student_class",
-    "class",
-    "class_name",
-    "grade",
-    "standard",
-    "student_grade",
-  ];
-
-  for (const key of possibleKeys) {
-    const value = student[key];
-
-    if (
-      value !== undefined &&
-      value !== null &&
-      String(value).trim() !== ""
-    ) {
-      return String(value).trim();
-    }
-  }
-
-  return "";
+  return getStudentClassLabel(student);
 }
 
-function isClassNineOrTen(student: Student): boolean {
-  const studentClass = normalizeText(
-    getStudentClass(student)
-  );
-
-  return (
-    studentClass === "9" ||
-    studentClass === "9th" ||
-    studentClass === "class 9" ||
-    studentClass === "class 9th" ||
-    studentClass === "ninth" ||
-    studentClass === "10" ||
-    studentClass === "10th" ||
-    studentClass === "class 10" ||
-    studentClass === "class 10th" ||
-    studentClass === "tenth"
-  );
-}
-
-function getFeeAmount(student: Student): number {
-  return isClassNineOrTen(student)
-    ? 300
-    : 200;
+function getFeeAmount(student: Student, year: number, month: number): number {
+  return getMonthlyFeeRate(getStudentClass(student), year, month);
 }
 
 function getAdmissionDate(student: Student): string {
@@ -133,181 +89,6 @@ function getAdmissionDate(student: Student): string {
 
   return "";
 }
-
-function parseLocalDate(value: string): Date | null {
-  if (!value) {
-    return null;
-  }
-
-  const cleanValue = value.trim();
-
-  const isoMatch =
-    /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(
-      cleanValue
-    );
-
-  if (isoMatch) {
-    const year = Number(
-      isoMatch[1]
-    );
-
-    const month = Number(
-      isoMatch[2]
-    );
-
-    const day = Number(
-      isoMatch[3]
-    );
-
-    const date = new Date(
-      year,
-      month - 1,
-      day
-    );
-
-    if (
-      date.getFullYear() ===
-        year &&
-      date.getMonth() ===
-        month - 1 &&
-      date.getDate() ===
-        day
-    ) {
-      return date;
-    }
-
-    return null;
-  }
-
-  const parsed =
-    new Date(cleanValue);
-
-  if (
-    Number.isNaN(
-      parsed.getTime()
-    )
-  ) {
-    return null;
-  }
-
-  return new Date(
-    parsed.getFullYear(),
-    parsed.getMonth(),
-    parsed.getDate()
-  );
-}
-
-function getBillingDay(
-  admissionDate: Date,
-  year: number,
-  monthIndex: number
-): number {
-  const daysInMonth =
-    new Date(
-      year,
-      monthIndex + 1,
-      0
-    ).getDate();
-
-  return Math.min(
-    admissionDate.getDate(),
-    daysInMonth
-  );
-}
-
-function isFeeAvailableAutomatically(
-  admissionDateString: string,
-  now: Date
-): boolean {
-  const admissionDate =
-    parseLocalDate(
-      admissionDateString
-    );
-
-  if (!admissionDate) {
-    return false;
-  }
-
-  const todayOnly =
-    new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate()
-    );
-
-  const admissionYear =
-    admissionDate.getFullYear();
-
-  const admissionMonth =
-    admissionDate.getMonth();
-
-  const currentYear =
-    todayOnly.getFullYear();
-
-  const currentMonth =
-    todayOnly.getMonth();
-
-  if (
-    currentYear < admissionYear ||
-    (currentYear ===
-      admissionYear &&
-      currentMonth <
-        admissionMonth)
-  ) {
-    return false;
-  }
-
-  const billingDay =
-    getBillingDay(
-      admissionDate,
-      currentYear,
-      currentMonth
-    );
-
-  const dueDate =
-    new Date(
-      currentYear,
-      currentMonth,
-      billingDay
-    );
-
-  if (
-    currentYear ===
-      admissionYear &&
-    currentMonth ===
-      admissionMonth
-  ) {
-    const firstReflectionDate =
-      new Date(
-        admissionYear,
-        admissionMonth,
-        admissionDate.getDate() -
-          2
-      );
-
-    return (
-      todayOnly >=
-        firstReflectionDate &&
-      todayOnly <=
-        admissionDate
-    );
-  }
-
-  const reflectionDate =
-    new Date(
-      dueDate.getFullYear(),
-      dueDate.getMonth(),
-      dueDate.getDate() - 2
-    );
-
-  return (
-    todayOnly >=
-      reflectionDate &&
-    todayOnly <=
-      dueDate
-  );
-}
-
 
 type FeesReferenceVipProps = {
   studentName: string;
@@ -336,7 +117,9 @@ function FeesReferenceVip({
   printReceipt,
   loadFees,
 }: FeesReferenceVipProps) {
-  const pendingFee = fees.find((fee) => String(fee.status || '').toUpperCase() === 'PENDING') || null;
+  const pendingFee = fees
+    .filter((fee) => String(fee.status || '').toUpperCase() === 'PENDING')
+    .sort((left, right) => Number(left.year) - Number(right.year) || Number(left.month) - Number(right.month))[0] || null;
   const paidFee = fees.find((fee) => ['PAID', 'PAID ONLINE', 'SUBMITTED'].includes(String(fee.status || '').toUpperCase()) && fee.payment_date) || null;
   const latestFee = pendingFee || fees[0] || null;
   const paymentHistory = fees.slice(0, 8);
@@ -464,7 +247,7 @@ function FeesReferenceVip({
         <section id="fees-vip-details" style={{ background: '#fff', border: '1px solid #dce7f8', borderRadius: 18, padding: 11, marginBottom: 9, boxShadow: '0 6px 18px rgba(20,67,136,.055)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 9 }}>
             <div style={{ width: 36, height: 36, borderRadius: 11, background: '#ede8ff', color: '#6548dc', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16 }}>📖</div>
-            <div style={{ minWidth: 0, flex: 1 }}><span style={{ display: 'block', fontSize: 7, color: '#6478aa', fontWeight: 900 }}>FEE DETAILS</span><h2 style={{ margin: '2px 0', fontSize: 14, color: '#18336d' }}>{latestFee ? formatMonth(latestFee) + ' ' + latestFee.year : 'No Fee Assigned'}</h2><p style={{ margin: 0, fontSize: 7, color: '#7586a4' }}>{latestFee ? 'Monthly fee record for this student' : 'Your fee will appear automatically from the admission-date billing window.'}</p></div>
+            <div style={{ minWidth: 0, flex: 1 }}><span style={{ display: 'block', fontSize: 7, color: '#6478aa', fontWeight: 900 }}>FEE DETAILS</span><h2 style={{ margin: '2px 0', fontSize: 14, color: '#18336d' }}>{latestFee ? formatMonth(latestFee) + ' ' + latestFee.year : 'No Fee Assigned'}</h2><p style={{ margin: 0, fontSize: 7, color: '#7586a4' }}>{latestFee ? 'Monthly fee record for this student' : 'Class-based monthly fees appear here as pending.'}</p></div>
             {latestFee && <span style={{ padding: '6px 7px', borderRadius: 999, background: statusBg(latestFee), color: statusColor(latestFee), fontSize: 6.5, fontWeight: 900 }}>{statusText(latestFee)}</span>}
           </div>
 
@@ -519,7 +302,7 @@ function FeesReferenceVip({
 
         <section style={{ background: '#fff', border: '1px solid #dce7f8', borderRadius: 17, padding: 11, marginBottom: 9 }}>
           <strong style={{ display: 'block', fontSize: 10, color: '#18336d' }}>💡 Fee Information</strong>
-          <p style={{ margin: '5px 0 0', fontSize: 7, lineHeight: 1.45, color: '#7283a3' }}>Your monthly fee becomes available automatically from two days before your admission-date billing day through the billing day.</p>
+          <p style={{ margin: '5px 0 0', fontSize: 7, lineHeight: 1.45, color: '#7283a3' }}>Your class-based monthly fee appears here as pending. The upcoming month's fee is added two days before the month begins.</p>
         </section>
 
         <footer style={{ textAlign: 'center', color: '#8794ab', fontSize: 7, fontWeight: 800, padding: '8px 0 4px' }}>RACER ACADEMY • Student Fees</footer>
@@ -602,103 +385,37 @@ export default function StudentFeesPage() {
     student: Student,
     existingFees: Fee[]
   ) {
-    const admissionDate =
-      getAdmissionDate(
-        student
+    const admissionDate = getAdmissionDate(student);
+    if (!admissionDate) return;
+
+    const periods = getAutomaticMonthlyFeePeriods(new Date());
+    for (const period of periods) {
+      if (!isStudentFeePeriodVisible(admissionDate, student.admission_history, period.year, period.month)) continue;
+
+      const alreadyExists = existingFees.some((fee) =>
+        Number(fee.student_id) === Number(student.id) &&
+        Number(fee.month) === period.month &&
+        Number(fee.year) === period.year
       );
+      if (alreadyExists) continue;
 
-    if (!admissionDate) {
-      return;
-    }
+      const { error: insertError } = await supabase
+        .from("fees")
+        .insert({
+          student_id: Number(student.id),
+          month: period.month,
+          year: period.year,
+          amount: getFeeAmount(student, period.year, period.month),
+          status: "PENDING",
+          payment_date: null,
+          transaction_id: null,
+          remarks: "Automatic monthly fee based on class and calendar month.",
+          payment_mode: null,
+        });
 
-    const now =
-      new Date();
-
-    /*
-     * IMPORTANT:
-     * Student side checks ONLY its own
-     * admission date.
-     */
-    if (
-      !isFeeAvailableAutomatically(
-        admissionDate,
-        now
-      )
-    ) {
-      return;
-    }
-
-    const currentMonth =
-      now.getMonth() + 1;
-
-    const currentYear =
-      now.getFullYear();
-
-    const alreadyExists =
-      existingFees.some(
-        (fee) =>
-          Number(
-            fee.student_id
-          ) ===
-            Number(
-              student.id
-            ) &&
-          Number(
-            fee.month
-          ) ===
-            currentMonth &&
-          Number(
-            fee.year
-          ) ===
-            currentYear
-      );
-
-    if (alreadyExists) {
-      return;
-    }
-
-    const {
-      error: insertError,
-    } = await supabase
-      .from("fees")
-      .insert({
-        student_id:
-          Number(
-            student.id
-          ),
-
-        month:
-          currentMonth,
-
-        year:
-          currentYear,
-
-        amount:
-          getFeeAmount(
-            student
-          ),
-
-        status:
-          "PENDING",
-
-        payment_date:
-          null,
-
-        transaction_id:
-          null,
-
-        remarks:
-          "Automatic monthly fee based on admission date.",
-
-        payment_mode:
-          null,
-      });
-
-    if (insertError) {
-      console.error(
-        "Automatic student fee creation error:",
-        insertError
-      );
+      if (insertError) {
+        console.error("Automatic student fee creation error:", insertError);
+      }
     }
   }
 
@@ -1521,7 +1238,7 @@ export default function StudentFeesPage() {
                 </h3>
 
                 <p>
-                  Your automatic monthly fee will appear two days before your admission-date billing day.
+                  Your class-based monthly fee will appear here as pending. The upcoming month's fee is added two days before the month begins.
                 </p>
               </div>
             ) : (
@@ -2192,11 +1909,10 @@ export default function StudentFeesPage() {
             </strong>
 
             <p>
-              Your monthly fee becomes
-              available automatically
-              from two days before your
-              admission-date billing day
-              through the billing day.
+              Your class-based monthly fee
+              appears here as pending. The
+              upcoming month’s fee is added
+              two days before the month begins.
             </p>
           </div>
 

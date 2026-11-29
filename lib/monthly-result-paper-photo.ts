@@ -3,19 +3,33 @@ async function loadPhoto(url: string): Promise<{ image: CanvasImageSource; width
   const response = await fetch(url, { mode: "cors" });
   if (!response.ok) throw new Error("A paper photo could not be prepared for the PDF.");
   const blob = await response.blob();
+
+  // Try the browser's bitmap decoder first, then its HTML image decoder. Some
+  // uploaded formats decode through only one of these paths.
   if (typeof createImageBitmap === "function") {
-    const bitmap = await createImageBitmap(blob, { imageOrientation: "from-image" });
-    return { image: bitmap, width: bitmap.width, height: bitmap.height, release: () => bitmap.close() };
+    try {
+      const bitmap = await createImageBitmap(blob, { imageOrientation: "from-image" });
+      return { image: bitmap, width: bitmap.width, height: bitmap.height, release: () => bitmap.close() };
+    } catch {
+      // Fall through to Image.decode below.
+    }
   }
+
+  const objectUrl = URL.createObjectURL(blob);
   const image = new Image();
   image.crossOrigin = "anonymous";
-  const objectUrl = URL.createObjectURL(blob);
   image.src = objectUrl;
-  await new Promise<void>((resolve, reject) => {
-    image.onload = () => resolve();
-    image.onerror = () => reject(new Error("A paper photo could not be prepared for the PDF."));
-  });
-  return { image, width: image.naturalWidth, height: image.naturalHeight, release: () => URL.revokeObjectURL(objectUrl) };
+  try {
+    if (typeof image.decode === "function") await image.decode();
+    else await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error("A paper photo could not be decoded for the PDF."));
+    });
+    return { image, width: image.naturalWidth, height: image.naturalHeight, release: () => URL.revokeObjectURL(objectUrl) };
+  } catch {
+    URL.revokeObjectURL(objectUrl);
+    throw new Error("A paper photo could not be decoded for the PDF.");
+  }
 }
 
 function prepareCanvas(width: number, height: number, image: CanvasImageSource, quality: number, mime: string): string {
