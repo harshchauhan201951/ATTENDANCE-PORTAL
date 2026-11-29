@@ -122,7 +122,8 @@ export async function GET(request: Request) {
       if(error) throw error;
       return NextResponse.json({success:true,periods:data||[]});
     }
-    if(monthKey&&url.searchParams.get("summary")==="top"){
+    const summaryMode=url.searchParams.get("summary");
+    if(monthKey&&(summaryMode==="top"||summaryMode==="all")){
       const [periodRes,resultsRes]=await Promise.all([
         supabaseAdmin.from("monthly_result_periods").select("is_released").eq("month_key",monthKey).maybeSingle(),
         supabaseAdmin.from("monthly_results").select("percentage,grand_total,snapshot").eq("month_key",monthKey),
@@ -130,6 +131,18 @@ export async function GET(request: Request) {
       if(periodRes.error) throw periodRes.error;
       if(resultsRes.error) throw resultsRes.error;
       if(!periodRes.data?.is_released) return NextResponse.json({success:false,error:"Monthly result is not released."},{status:404});
+       if(summaryMode==="all"){
+         const students=(resultsRes.data||[]).map((row:any)=>{
+           const snapshot=row.snapshot||{};
+           return {
+             name:String(snapshot.student?.name||"").trim(),
+             quizzes:(snapshot.quizzes||[]).map((entry:any)=>({name:String(entry.title||"Quiz"),obtained:entry.obtained,total:entry.total})),
+             weeklyTests:(snapshot.weeklyTests||[]).map((entry:any)=>({name:String(entry.name||"Saturday Weekly Test"),obtained:entry.obtained,total:entry.total})),
+             mahaTest:{obtained:snapshot.mahaTest?.obtained??null,total:snapshot.mahaTest?.total??100,attendanceStatus:snapshot.mahaTest?.attendanceStatus||"PENDING"},
+           };
+         }).filter((student:any)=>student.name).sort((a:any,b:any)=>a.name.localeCompare(b.name,"en"));
+         return NextResponse.json({success:true,monthKey,students});
+       }
       const candidates=(resultsRes.data||[]).map((row:any)=>({
         name:String(row.snapshot?.student?.name||"").trim(),
         className:String(row.snapshot?.student?.className||"").trim(),
