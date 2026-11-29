@@ -868,12 +868,8 @@ function MahaTestMarksChart({snapshots,title}:{snapshots:MonthlyResultSnapshot[]
 }
 
 function StudentPerformanceProfile({snapshot}:{snapshot:MonthlyResultSnapshot}){
-  const groups=[
-    {name:"Quiz",style:{background:"#f1f5ff",borderColor:"#dce6ff",color:"#244fae"},items:snapshot.quizzes.map((entry)=>({name:entry.title,marks:`${entry.obtained}/${entry.total}`}))},
-    {name:"Saturday Weekly Test",style:{background:"#effaf7",borderColor:"#d5eee5",color:"#17694f"},items:snapshot.weeklyTests.map((entry)=>({name:entry.name,marks:`${entry.obtained}/${entry.total}`}))},
-    {name:"Monthly MahaTest",style:{background:"#fff8e8",borderColor:"#f2e3b8",color:"#98670e"},items:[{name:"MahaTest",marks:snapshot.mahaTest.attendanceStatus==="ABSENT"?"Absent":snapshot.mahaTest.obtained===null?"Pending":`${snapshot.mahaTest.obtained}/${snapshot.mahaTest.total}`} ]},
-  ];
-  return <div className={styles.studentPerformanceProfile}><h3>{snapshot.student.name}</h3><div className={styles.studentPerformanceGroups}>{groups.map((group)=><section key={group.name} style={group.style}><h4>{group.name}</h4>{group.items.length?<ul>{group.items.map((item,index)=><li key={`${item.name}-${index}`}><span>{item.name}</span><strong>{item.marks}</strong></li>)}</ul>:<p>—</p>}</section>)}</div></div>;
+  const mahaMarks=snapshot.mahaTest.attendanceStatus==="ABSENT"?"Absent":snapshot.mahaTest.obtained===null?"Pending":`${snapshot.mahaTest.obtained}/${snapshot.mahaTest.total}`;
+  return <div className={styles.studentPerformanceProfile}><h3>{snapshot.student.name}</h3><div className={styles.studentPerformanceGroups}><div><span>Quiz</span><strong>{snapshot.totals.quizObtained}/{snapshot.totals.quizTotal}</strong></div><div><span>Saturday Weekly Test</span><strong>{snapshot.totals.weeklyObtained}/{snapshot.totals.weeklyTotal}</strong></div><div><span>Monthly MahaTest</span><strong>{mahaMarks}</strong></div></div></div>;
 }
 
 

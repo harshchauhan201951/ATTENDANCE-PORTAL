@@ -136,8 +136,8 @@ export async function GET(request: Request) {
            const snapshot=row.snapshot||{};
            return {
              name:String(snapshot.student?.name||"").trim(),
-             quizzes:(snapshot.quizzes||[]).map((entry:any)=>({name:String(entry.title||"Quiz"),obtained:entry.obtained,total:entry.total})),
-             weeklyTests:(snapshot.weeklyTests||[]).map((entry:any)=>({name:String(entry.name||"Saturday Weekly Test"),obtained:entry.obtained,total:entry.total})),
+             quizzes:{obtained:Number(snapshot.totals?.quizObtained||0),total:Number(snapshot.totals?.quizTotal||0)},
+             weeklyTests:{obtained:Number(snapshot.totals?.weeklyObtained||0),total:Number(snapshot.totals?.weeklyTotal||0)},
              mahaTest:{obtained:snapshot.mahaTest?.obtained??null,total:snapshot.mahaTest?.total??100,attendanceStatus:snapshot.mahaTest?.attendanceStatus||"PENDING"},
            };
          }).filter((student:any)=>student.name).sort((a:any,b:any)=>a.name.localeCompare(b.name,"en"));
