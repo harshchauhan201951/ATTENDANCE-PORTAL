@@ -30,6 +30,24 @@
 .scheduleOverlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:rgba(14,22,45,.52);backdrop-filter:blur(5px)}.scheduleDialog{width:min(100%,460px);padding:24px;border:1px solid #e2e4f0;border-radius:22px;background:#fff;box-shadow:0 24px 70px rgba(16,27,58,.28)}.scheduleEyebrow{color:#5d52c5;font-size:9px;font-weight:950;letter-spacing:.13em}.scheduleDialog h2{margin:8px 0 0;color:#192747;font-size:22px;letter-spacing:-.4px}.scheduleDialog p{margin:9px 0 18px;color:#68758d;font-size:12px;line-height:1.6}.scheduleField{display:flex;flex-direction:column;gap:8px;color:#4e5c76;font-size:11px;font-weight:850}.scheduleField input{box-sizing:border-box;width:100%;min-height:44px;padding:10px 11px;border:1px solid #dce2ef;border-radius:11px;background:#fbfcff;color:#1d2b48;font:inherit}.scheduleDialogActions{display:flex;justify-content:flex-end;gap:9px;margin-top:19px}.scheduleDialogActions button{border:0;border-radius:10px;padding:11px 14px;font-size:11px;font-weight:850;cursor:pointer}.scheduleDialogActions button:disabled{opacity:.6;cursor:wait}
 @media(max-width:560px){.heroHeaderActions{align-items:flex-end;flex-direction:column;gap:6px}.headerScheduleButton{max-width:165px;padding:8px 9px;font-size:9px}.scheduleDialog{padding:19px;border-radius:18px}.scheduleDialog h2{font-size:19px}.scheduleDialogActions button{flex:1;padding:11px 8px;font-size:10px}}
 
+/* Student performance profiles: each assessment group has its own color and mark rows. */
+.resultGrid{grid-template-columns:minmax(0,1fr)!important;gap:12px}
+.resultCard{display:block!important;padding:17px!important;border:1px solid #e3e8f2!important;border-radius:18px!important;background:linear-gradient(145deg,#fff,#fbfcff)!important;box-shadow:0 8px 24px rgba(29,48,90,.055)}
+.studentPerformanceProfile>h3{margin:0 0 13px;color:#172742;font-size:16px;letter-spacing:-.2px}
+.studentPerformanceGroups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.studentPerformanceGroups>section{min-width:0;padding:12px;border:1px solid;border-radius:14px}
+.studentPerformanceGroups h4{margin:0 0 9px;font-size:11px;font-weight:900}
+.studentPerformanceGroups ul{display:grid;gap:7px;margin:0;padding:0;list-style:none}
+.studentPerformanceGroups li{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding-top:7px;border-top:1px solid rgba(26,48,84,.09);font-size:11px}
+.studentPerformanceGroups li:first-child{padding-top:0;border-top:0}
+.studentPerformanceGroups li span{min-width:0;overflow-wrap:anywhere;line-height:1.35}
+.studentPerformanceGroups li strong{flex:none;white-space:nowrap;font-size:12px}
+.studentPerformanceGroups p{margin:0;font-size:12px;font-weight:800;opacity:.7}
+.resultCard>.desktopDetailsToggle{margin-top:12px!important}
+.resultCard>.assessmentEditGrid{padding-top:10px}
+.resultCard>.pdfButton{margin-top:10px!important}
+@media(max-width:760px){.studentPerformanceGroups{grid-template-columns:1fr}.resultCard{padding:13px!important}}
+
 /* Desktop result entry: keep one student and all of their marks on a single row. */
 .studentTableHeader{display:none}
 @media(min-width:801px){
