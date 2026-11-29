@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { downloadPdfFile } from "../../../lib/download-pdf";
 import { buildMonthlyResultPdf } from "../../../lib/monthly-result-pdf";
-import { paperPhotoAsPng } from "../../../lib/monthly-result-paper-photo";
+import { paperPhotoAsJpeg } from "../../../lib/monthly-result-paper-photo";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import { isOnOrAfterAdmission } from "../../../lib/admission-date";
@@ -729,6 +729,27 @@ export default function MonthlyResultsPage() {
         doc.setFontSize(11); doc.text(heading, margin, 29);
         doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90, 105, 125); doc.text(subtitle, margin, 36, { maxWidth: pageWidth - margin * 2 });
       };
+      let photosByStudent: Record<number, Array<{ name: string; dataUrl: string }>> = {};
+      if (withPhotos) {
+        const teacherId = Number(localStorage.getItem("attendance_teacher_id") || localStorage.getItem("teacher_id") || "0");
+        const response = await fetch(`/api/monthly-results/paper-photos?monthKey=${encodeURIComponent(archiveMonthKey)}&teacherId=${encodeURIComponent(String(teacherId))}&allStudents=1`, { cache: "no-store" });
+        const payload = await response.json();
+        if (!response.ok || !payload.success) throw new Error(payload.error || "Could not load saved paper photos.");
+        const rawPhotos = Object.entries(payload.photosByStudent || {}).flatMap(([studentId, photos]) =>
+          (photos as Array<{ name: string; signedUrl: string }>).filter((photo) => photo.signedUrl).map((photo) => ({ studentId: Number(studentId), ...photo }))
+        );
+        const prepared: typeof rawPhotos = [];
+        let photoCursor = 0;
+        const prepareWorker = async () => {
+          while (photoCursor < rawPhotos.length) {
+            const index = photoCursor++;
+            const photo = rawPhotos[index];
+            prepared[index] = { ...photo, signedUrl: await paperPhotoAsJpeg(photo.signedUrl) };
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(4, rawPhotos.length) }, () => prepareWorker()));
+        for (const photo of prepared) (photosByStudent[photo.studentId] ||= []).push({ name: photo.name, dataUrl: photo.signedUrl });
+      }
       for (let studentIndex = 0; studentIndex < archiveResults.length; studentIndex++) {
         const snapshot = archiveResults[studentIndex];
         addPageHeading("Monthly MahaTest · Overall Student Results", `${snapshot.monthLabel} · ${snapshot.student.name} · ${snapshot.student.className || "Class not set"}`);
@@ -750,11 +771,7 @@ export default function MonthlyResultsPage() {
         doc.text(snapshot.weeklyTests.length ? snapshot.weeklyTests.map((entry) => `${entry.name} (${entry.date}): ${entry.obtained}/${entry.total}`).join(" · ") : "None", margin, 169, { maxWidth: pageWidth - margin * 2 });
 
         if (withPhotos) {
-          const teacherId = Number(localStorage.getItem("attendance_teacher_id") || localStorage.getItem("teacher_id") || "0");
-          const response = await fetch(`/api/monthly-results/paper-photos?monthKey=${encodeURIComponent(archiveMonthKey)}&studentId=${encodeURIComponent(String(snapshot.student.id))}&teacherId=${encodeURIComponent(String(teacherId))}`, { cache: "no-store" });
-          const payload = await response.json();
-          if (!response.ok || !payload.success) throw new Error(payload.error || `Could not load ${snapshot.student.name}'s paper photos.`);
-          const photos = await Promise.all((payload.photos || []).filter((photo: any) => photo.signedUrl).map(async (photo: any) => ({ name: photo.name, dataUrl: await paperPhotoAsPng(photo.signedUrl) })));
+          const photos = photosByStudent[Number(snapshot.student.id)] || [];
           for (let photoIndex = 0; photoIndex < photos.length; photoIndex++) {
             doc.addPage();
             const photo = photos[photoIndex];
@@ -765,7 +782,7 @@ export default function MonthlyResultsPage() {
             const scale = Math.min(maxWidth / image.width, maxHeight / image.height);
             const imageWidth = image.width * scale;
             const imageHeight = image.height * scale;
-            doc.addImage(photo.dataUrl, "PNG", margin + (maxWidth - imageWidth) / 2, 45, imageWidth, imageHeight, undefined, "FAST");
+            doc.addImage(photo.dataUrl, "JPEG", margin + (maxWidth - imageWidth) / 2, 45, imageWidth, imageHeight, undefined, "FAST");
           }
         }
         if (studentIndex < archiveResults.length - 1) doc.addPage();

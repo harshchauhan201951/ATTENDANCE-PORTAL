@@ -122,6 +122,42 @@ export async function GET(request: Request) {
     const monthKey = url.searchParams.get("monthKey");
     const teacherId = positiveInt(url.searchParams.get("teacherId"));
     const requestedStudentId = positiveInt(url.searchParams.get("studentId"));
+    if (url.searchParams.get("allStudents") === "1") {
+      if (!teacherId) return responseError("Please sign in again to export this monthly result.", 401);
+      if (!validMonthKey(monthKey)) return responseError("Choose a valid result month.");
+      const { data: teacher, error: teacherError } = await admin.from("teachers").select("id").eq("id", teacherId).maybeSingle();
+      if (teacherError) throw new Error(teacherError.message);
+      if (!teacher) return responseError("This teacher account could not be verified.", 403);
+      let assignedIds: Set<number> | null = null;
+      if (teacherId !== 1) {
+        const { data: assignedRows, error: assignedError } = await admin.rpc("get_teacher_assigned_student_ids", { p_teacher_id: teacherId });
+        if (assignedError) throw new Error(assignedError.message);
+        assignedIds = new Set((assignedRows || []).map((row: { student_id: number }) => Number(row.student_id)));
+      }
+      const { data: resultRows, error: resultsError } = await admin.from("monthly_results").select("student_id,snapshot").eq("month_key", monthKey);
+      if (resultsError) throw new Error(resultsError.message);
+      const entries = (resultRows || []).filter((row: any) => !assignedIds || assignedIds.has(Number(row.student_id))).flatMap((row: any) => {
+        const studentId = Number(row.student_id);
+        const folder = `${monthKey}/${studentId}/`;
+        const photos = Array.isArray(row.snapshot?.paperPhotos) ? row.snapshot.paperPhotos : [];
+        return photos.filter((photo: any) => typeof photo.path === "string" && photo.path.startsWith(folder) && !photo.path.includes("..")).map((photo: MonthlyResultPaperPhoto) => ({ studentId, ...photo }));
+      });
+      const signedByPath = new Map<string, string>();
+      const paths = Array.from(new Set(entries.map((photo: MonthlyResultPaperPhoto) => photo.path)));
+      const storage = admin.storage.from(BUCKET);
+      for (let index = 0; index < paths.length; index += 100) {
+        const { data: signed, error: signedError } = await storage.createSignedUrls(paths.slice(index, index + 100), 60 * 60);
+        if (signedError) throw new Error(signedError.message);
+        for (const photo of signed || []) if (photo.path && photo.signedUrl) signedByPath.set(photo.path, photo.signedUrl);
+      }
+      const photosByStudent: Record<number, Array<MonthlyResultPaperPhoto & { signedUrl: string }>> = {};
+      for (const photo of entries) {
+        const signedUrl = signedByPath.get(photo.path);
+        if (!signedUrl) continue;
+        (photosByStudent[photo.studentId] ||= []).push({ path: photo.path, name: photo.name, uploadedAt: photo.uploadedAt, signedUrl });
+      }
+      return NextResponse.json({ success: true, photosByStudent }, { headers: { "Cache-Control": "no-store" } });
+    }
     const isTeacherRequest = Boolean(teacherId && requestedStudentId);
     let studentId: number;
     if (isTeacherRequest) {
