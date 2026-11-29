@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { downloadPdfFile } from "../../../lib/download-pdf";
 import { buildMonthlyResultPdf } from "../../../lib/monthly-result-pdf";
@@ -28,6 +28,12 @@ const supabase = createClient(
 
 function currentMonth() {
   return new Date().toISOString().slice(0, 7);
+}
+function nextMonthKey(value: string) {
+  const [year, month] = String(value || "").split("-").map(Number);
+  if (!year || !month) return currentMonth();
+  const date = new Date(year, month, 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 function formatDate(value: string) {
   if (!value) return "---";
@@ -75,6 +81,7 @@ function cutoffDate(value: string) {
 
 export default function MonthlyResultsPage() {
   const [monthKey, setMonthKey] = useState(currentMonth());
+  const didCheckInitialPublishedMonth = useRef(false);
   const [releaseInput, setReleaseInput] = useState("");
   const [passPercentage, setPassPercentage] = useState("");
   const [mahaDate, setMahaDate] = useState("");
@@ -160,7 +167,16 @@ export default function MonthlyResultsPage() {
       if (!savedRes.ok || !savedData.success) throw new Error(savedData.error || "Saved monthly result load failed.");
       const listRes = await fetch("/api/monthly-results/publish?list=1");
       const listData = await listRes.json();
-      if (listRes.ok && listData.success) setSavedPeriods(listData.periods || []);
+      const periods = listRes.ok && listData.success ? listData.periods || [] : [];
+      setSavedPeriods(periods);
+      if (!didCheckInitialPublishedMonth.current) {
+        didCheckInitialPublishedMonth.current = true;
+        const currentPeriodIsReleased = monthKey === currentMonth() && periods.some((period: any) => String(period.month_key) === monthKey && period.is_released);
+        if (currentPeriodIsReleased) {
+          setMonthKey(nextMonthKey(monthKey));
+          return;
+        }
+      }
       const [studentsRes, mahaHistoryRes] = await Promise.all([
         supabase.from("students").select("id,student_name,student_username,class_name,father_name,admission_date,is_active").order("class_name").order("student_name"),
         supabase.from("monthly_mahatests").select("month_key,test_date").order("test_date"),
@@ -197,9 +213,10 @@ export default function MonthlyResultsPage() {
       // Deactivated students stay in the published archive, but are excluded from new/current result rosters.
       const ss = (studentsRes.data || []).filter((s: any) => s.is_active !== false && (!assigned || assigned.includes(Number(s.id))));
 
+      const releasedMonthKeys = new Set(periods.filter((period: any) => period.is_released).map((period: any) => String(period.month_key)));
       const previousMahaRows = (mahaHistoryRes.data || [])
-        .filter((row: any) => String(row.month_key || "") < monthKey && String(row.test_date || "").slice(0, 10))
-        .sort((a: any, b: any) => String(a.month_key).localeCompare(String(b.month_key)) || String(a.test_date).localeCompare(String(b.test_date)));
+        .filter((row: any) => String(row.month_key || "") < monthKey && releasedMonthKeys.has(String(row.month_key)) && String(row.test_date || "").slice(0, 10))
+        .sort((a: any, b: any) => String(a.test_date).slice(0, 10).localeCompare(String(b.test_date).slice(0, 10)));
       const lastPreviousMahaDate = String(previousMahaRows.at(-1)?.test_date || "").slice(0, 10);
       // The September 2026 MahaTest was held on 3 October; October results
       // therefore begin with records dated 4 October, through the date chosen below.
