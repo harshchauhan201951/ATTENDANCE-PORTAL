@@ -118,18 +118,28 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   try {
     if (!admin) return responseError("Supabase service configuration is missing.", 500);
-    const session = readStudentSession(request);
-    if (!session) return responseError("Please sign in again to view your result photos.", 401);
     const url = new URL(request.url);
     const monthKey = url.searchParams.get("monthKey");
+    const teacherId = positiveInt(url.searchParams.get("teacherId"));
+    const requestedStudentId = positiveInt(url.searchParams.get("studentId"));
+    const isTeacherRequest = Boolean(teacherId && requestedStudentId);
+    let studentId: number;
+    if (isTeacherRequest) {
+      if (!(await teacherCanAccessStudent(teacherId!, requestedStudentId!))) return responseError("This student is not assigned to your teacher account.", 403);
+      studentId = requestedStudentId!;
+    } else {
+      const session = readStudentSession(request);
+      if (!session) return responseError("Please sign in again to view your result photos.", 401);
+      studentId = session.studentId;
+    }
     if (!validMonthKey(monthKey)) return responseError("Choose a valid result month.");
     const { data: period, error: periodError } = await admin.from("monthly_result_periods").select("is_released,scheduled_release_at").eq("month_key", monthKey).maybeSingle();
     if (periodError) throw new Error(periodError.message);
     const releaseAt = period?.scheduled_release_at ? new Date(period.scheduled_release_at).getTime() : NaN;
-    if (!period || (!period.is_released && (!Number.isFinite(releaseAt) || Date.now() < releaseAt))) {
+    if (!period || (!isTeacherRequest && !period.is_released && (!Number.isFinite(releaseAt) || Date.now() < releaseAt))) {
       return responseError("These result photos are not released yet.", 404);
     }
-    const { data: row, error } = await admin.from("monthly_results").select("snapshot").eq("month_key", monthKey).eq("student_id", session.studentId).maybeSingle();
+    const { data: row, error } = await admin.from("monthly_results").select("snapshot").eq("month_key", monthKey).eq("student_id", studentId).maybeSingle();
     if (error) throw new Error(error.message);
     const photos = Array.isArray((row?.snapshot as MonthlyResultSnapshot | null)?.paperPhotos)
       ? (row?.snapshot as MonthlyResultSnapshot).paperPhotos || []

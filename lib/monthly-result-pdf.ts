@@ -206,7 +206,7 @@ export function buildMonthlyResultPdf(snapshot: MonthlyResultSnapshot, paperPhot
     const ratio = Math.min(maxWidth / image.width, maxHeight / image.height);
     const imageWidth = image.width * ratio;
     const imageHeight = image.height * ratio;
-    doc.addImage(photo.dataUrl, "JPEG", left + (maxWidth - imageWidth) / 2, y, imageWidth, imageHeight, undefined, "FAST");
+    doc.addImage(photo.dataUrl, "PNG", left + (maxWidth - imageWidth) / 2, y, imageWidth, imageHeight, undefined, "FAST");
   });
   footer();
   return doc;

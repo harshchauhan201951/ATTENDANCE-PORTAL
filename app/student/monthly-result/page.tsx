@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { downloadPdfFile } from "../../../lib/download-pdf";
 import { buildMonthlyResultPdf } from "../../../lib/monthly-result-pdf";
+import { paperPhotoAsPng } from "../../../lib/monthly-result-paper-photo";
 import type { MonthlyResultSnapshot } from "../../../lib/monthly-result";
 import { filterMonthlySnapshotByAdmission } from "../../../lib/monthly-result";
 import StudentExportOptions from "../_components/student-export-options";
@@ -11,22 +12,10 @@ import StudentExportOptions from "../_components/student-export-options";
 const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
 
 function dateText(v:string){ if(!v) return "-"; const d=new Date(`${String(v).slice(0,10)}T00:00:00`); return Number.isNaN(d.getTime())?v:d.toLocaleDateString("en-IN"); }
-async function paperPhotoAsJpeg(url: string): Promise<string> {
- const image = new Image();
- image.crossOrigin = "anonymous";
- image.src = url;
- await new Promise<void>((resolve,reject)=>{image.onload=()=>resolve();image.onerror=()=>reject(new Error("A paper photo could not be prepared for the PDF."));});
- const scale=Math.min(1,1600/image.naturalWidth,2200/image.naturalHeight);
- const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
- const context=canvas.getContext("2d");if(!context)throw new Error("Paper photo could not be prepared for the PDF.");
- context.fillStyle="#fff";context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0);
- return canvas.toDataURL("image/jpeg",0.9);
-}
 type MonthlyAchiever={rank:number;name:string;className:string};
 export default function StudentMonthlyResultPage(){
  const [snapshot,setSnapshot]=useState<MonthlyResultSnapshot|null>(null);const [topAchievers,setTopAchievers]=useState<MonthlyAchiever[]>([]);const [loading,setLoading]=useState(true);const [message,setMessage]=useState("");const [error,setError]=useState("");const [pdfMessage,setPdfMessage]=useState("");const [pendingPeriod,setPendingPeriod]=useState<any>(null);const [availablePeriods,setAvailablePeriods]=useState<any[]>([]);const [selectedPeriodKey,setSelectedPeriodKey]=useState("");const [latestOnly,setLatestOnly]=useState(false);const [historySelection,setHistorySelection]=useState(false);const [livePreviewMode,setLivePreviewMode]=useState(false);
   useEffect(()=>{void load();},[]);
-  useEffect(()=>{if(historySelection)return;const timer=setInterval(()=>{void load();},30000);return()=>clearInterval(timer);},[historySelection]);
   async function fetchSnapshotForPeriod(monthKey:string,studentId:number){
    const resultRes=await fetch(`/api/monthly-results/publish?monthKey=${encodeURIComponent(monthKey)}&studentId=${encodeURIComponent(String(studentId))}`,{cache:"no-store"});
    const resultData=await resultRes.json();
@@ -101,7 +90,7 @@ export default function StudentMonthlyResultPage(){
    }catch(e){setError(e instanceof Error?e.message:"Result load failed.");}
    finally{setLoading(false);}
   }
- async function download(){if(!snapshot)return;setPdfMessage("");try{const paperPhotos=await Promise.all((snapshot.paperPhotos||[]).filter((photo:any)=>photo.signedUrl).map(async(photo:any)=>({name:photo.name,dataUrl:await paperPhotoAsJpeg(photo.signedUrl)})));downloadPdfFile(buildMonthlyResultPdf(snapshot,paperPhotos),`RACER_ACADEMY_${snapshot.student.name.replace(/[^a-z0-9]+/gi,"_")}_${snapshot.monthKey}_MONTHLY_RESULT.pdf`);setPdfMessage("Your full result PDF has been downloaded.");}catch(e){setPdfMessage(e instanceof Error?e.message:"PDF download could not start. Please try again.");}}
+ async function download(){if(!snapshot)return;setPdfMessage("");try{const paperPhotos=await Promise.all((snapshot.paperPhotos||[]).filter((photo:any)=>photo.signedUrl).map(async(photo:any)=>({name:photo.name,dataUrl:await paperPhotoAsPng(photo.signedUrl)})));downloadPdfFile(buildMonthlyResultPdf(snapshot,paperPhotos),`RACER_ACADEMY_${snapshot.student.name.replace(/[^a-z0-9]+/gi,"_")}_${snapshot.monthKey}_MONTHLY_RESULT.pdf`);setPdfMessage("Your full result PDF has been downloaded.");}catch(e){setPdfMessage(e instanceof Error?e.message:"PDF download could not start. Please try again.");}}
  return (
   <main className="monthly-result-page">
    <div className="monthly-result-heading">
