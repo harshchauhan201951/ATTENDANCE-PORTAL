@@ -791,14 +791,14 @@ export default function StudentDashboardPage() {
   ];
 
   return (
-    <main className="student-dashboard-page" style={styles.page}>
-      <div className="student-dashboard-container" style={styles.container}>
+    <main style={styles.page}>
+      <div style={styles.container}>
 
         {/* TOP NAVIGATION */}
 
-        <nav className="student-dashboard-nav" style={styles.navbar}>
-          <div className="student-dashboard-brand" style={styles.brandArea}>
-            <div className="student-dashboard-brand-icon" style={styles.brandIcon}>
+        <nav style={styles.navbar}>
+          <div style={styles.brandArea}>
+            <div style={styles.brandIcon}>
               🎓
             </div>
 
@@ -830,25 +830,25 @@ export default function StudentDashboardPage() {
 
         {/* HERO */}
 
-        <section className="student-hero" style={styles.hero}>
+        <section style={styles.hero}>
           <div style={styles.heroGlowOne} />
           <div style={styles.heroGlowTwo} />
 
-          <div className="student-hero-content" style={styles.heroContent}>
-            <div className="student-avatar" style={styles.avatar}>
+          <div style={styles.heroContent}>
+            <div style={styles.avatar}>
               {firstLetter}
             </div>
 
             <div style={styles.welcomeArea}>
-              <div className="student-welcome-eyebrow" style={styles.smallGreeting}>
+              <div style={styles.smallGreeting}>
                 STUDENT DASHBOARD
               </div>
 
-              <h1 className="student-welcome-title" style={styles.welcomeTitle}>
+              <h1 style={styles.welcomeTitle}>
                 Welcome, {studentName}
               </h1>
 
-              <p className="student-welcome-text" style={styles.welcomeText}>
+              <p style={styles.welcomeText}>
                 Manage your attendance,
                 academic information,
                 homework, reports, fees
@@ -868,7 +868,7 @@ export default function StudentDashboardPage() {
             </div>
           </div>
 
-          <div className="student-hero-side" style={{...styles.heroSide,...(!accountActive?{background:"#fef2f2",border:"1px solid #fca5a5"}:{})}}>
+          <div style={{...styles.heroSide,...(!accountActive?{background:"#fef2f2",border:"1px solid #fca5a5"}:{})}}>
             <div style={{...styles.statusDot,...(!accountActive?{background:"#ef4444",boxShadow:"0 0 0 4px rgba(239,68,68,0.12)"}:{})}} />
 
             <div>
@@ -884,7 +884,6 @@ export default function StudentDashboardPage() {
         {/* LATEST ANNOUNCEMENT TAB */}
 
         <section
-          className="student-announcement-section"
           style={
             styles.announcementSection
           }
@@ -1014,7 +1013,6 @@ export default function StudentDashboardPage() {
             </div>
           ) : (
             <div
-              className="student-announcement-card"
               style={
                 styles.latestAnnouncementCard
               }
@@ -1290,7 +1288,7 @@ export default function StudentDashboardPage() {
 
         {/* NOTICE */}
 
-        <section className="student-notice" style={styles.notice}>
+        <section style={styles.notice}>
           <div style={styles.noticeIcon}>
             ℹ️
           </div>
@@ -1312,8 +1310,8 @@ export default function StudentDashboardPage() {
 
         {/* SERVICES */}
 
-        <section className="student-services-section">
-          <div className="student-services-heading" style={styles.sectionHeading}>
+        <section>
+          <div style={styles.sectionHeading}>
             <div>
               <div
                 style={
@@ -1333,7 +1331,7 @@ export default function StudentDashboardPage() {
             </div>
           </div>
 
-          <div className="student-card-grid" style={styles.cardGrid}>
+          <div style={styles.cardGrid}>
             {cards.map((card) => {
               const styleKey =
                 `card${card.className
@@ -1345,7 +1343,6 @@ export default function StudentDashboardPage() {
               return (
                 <button
                   key={card.path}
-                  className="student-service-card"
                   type="button"
                   onClick={() =>
                     router.push(
@@ -1356,7 +1353,7 @@ export default function StudentDashboardPage() {
                     styles.serviceCard
                   }
                 >
-                  <div className="student-card-top"
+                  <div
                     style={{
                       ...styles.cardTop,
                       ...(styles[
@@ -1364,7 +1361,7 @@ export default function StudentDashboardPage() {
                       ] || {}),
                     }}
                   >
-                    <div className="student-card-icon"
+                    <div
                       style={
                         styles.cardIcon
                       }
@@ -1372,7 +1369,7 @@ export default function StudentDashboardPage() {
                       {card.title === "My Attendance" ? String.fromCodePoint(0x1F4CA) : card.title === "Attendance History" ? String.fromCodePoint(0x1F4DC) : card.title === "Academic Calendar" ? String.fromCodePoint(0x1F4C5) : card.title === "Reports" ? String.fromCodePoint(0x1F4C8) : card.title === "Fees" ? String.fromCodePoint(0x1F4B0) : card.title === "Homework" ? String.fromCodePoint(0x1F4DA) : card.title === "Settings" ? String.fromCodePoint(0x2699,0xFE0F) : String.fromCodePoint(0x1F9EA)}
                     </div>
 
-                    <div className="student-card-arrow"
+                    <div
                       style={
                         styles.arrow
                       }
@@ -1381,12 +1378,12 @@ export default function StudentDashboardPage() {
                     </div>
                   </div>
 
-                  <div className="student-card-body"
+                  <div
                     style={
                       styles.cardBody
                     }
                   >
-                    <h3 className="student-card-title"
+                    <h3
                       style={
                         styles.cardTitle
                       }
@@ -1394,7 +1391,7 @@ export default function StudentDashboardPage() {
                       {card.title}
                     </h3>
 
-                    <p className="student-card-description"
+                    <p
                       style={
                         styles.cardDescription
                       }
@@ -1404,7 +1401,7 @@ export default function StudentDashboardPage() {
                       }
                     </p>
 
-                    <div className="student-open-link"
+                    <div
                       style={
                         styles.openLink
                       }
@@ -1427,7 +1424,6 @@ export default function StudentDashboardPage() {
         {/* PROFILE PANEL */}
 
         <section
-          className="student-bottom-panel"
           style={
             styles.bottomPanel
           }
