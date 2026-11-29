@@ -191,3 +191,26 @@
   :is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-open-link { margin-top:9px!important; font-size:10px!important; }
   :is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-bottom-panel { margin-top:14px!important; padding:13px!important; border-radius:15px!important; }
 }
+
+/* Compact module tiles: smaller footprint with vivid, distinct accents. */
+:is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-card-grid { gap:10px!important; }
+:is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-service-card { min-height:120px!important; padding:12px!important; border-color:#e3e9f2!important; border-radius:15px!important; background:linear-gradient(145deg,#fff 0%,#fbfcff 100%)!important; box-shadow:0 4px 13px rgba(27,49,82,.055),inset 0 3px 0 #5b8fea!important; }
+:is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-service-card:nth-child(4n+2) { box-shadow:0 4px 13px rgba(27,49,82,.055),inset 0 3px 0 #8b6fe8!important; }
+:is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-service-card:nth-child(4n+3) { box-shadow:0 4px 13px rgba(27,49,82,.055),inset 0 3px 0 #36a981!important; }
+:is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-service-card:nth-child(4n) { box-shadow:0 4px 13px rgba(27,49,82,.055),inset 0 3px 0 #e29b37!important; }
+:is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-card-top { min-height:37px!important; }
+:is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-card-icon { width:35px!important; height:35px!important; border-radius:11px!important; font-size:18px!important; }
+:is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-card-body { padding-top:7px!important; }
+:is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-card-title { font-size:13px!important; }
+:is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-card-description { display:-webkit-box!important; overflow:hidden!important; -webkit-box-orient:vertical; -webkit-line-clamp:2; font-size:10px!important; line-height:1.35!important; }
+:is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-open-link { margin-top:7px!important; font-size:10px!important; }
+@media (max-width:760px) {
+  :is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-card-grid { gap:8px!important; }
+  :is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-service-card { min-height:98px!important; padding:10px!important; border-radius:13px!important; }
+  :is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-card-top { min-height:31px!important; }
+  :is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-card-icon { width:30px!important; height:30px!important; border-radius:10px!important; font-size:16px!important; }
+  :is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-card-arrow { width:23px; height:23px; font-size:11px; }
+  :is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-card-body { padding-top:5px!important; }
+  :is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-card-title { font-size:11px!important; }
+  :is(.racer-student-shell .racer-student-content-area[data-student-route="dashboard"] > main.student-dashboard-page) .student-open-link { margin-top:5px!important; font-size:9px!important; }
+}
