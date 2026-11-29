@@ -2417,9 +2417,8 @@ export default function StudentDashboardPage() {
               style={
                 styles.bottomIcon
               }
-              aria-hidden="true"
             >
-              {String.fromCodePoint(0x1F464)}
+              
             </div>
 
             <div
