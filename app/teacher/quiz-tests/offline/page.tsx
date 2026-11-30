@@ -105,8 +105,8 @@ export default function TeacherOfflineTestsPage() {
       scheduled_date: date || today(),
       scheduled_time: "05:00:00",
       access_mode: "any_time",
-      // quiz_tests enforces a positive duration even for unpublished manual tests.
-      duration_minutes: 1,
+      // The live quiz_tests constraint accepts 30 minutes; 1 is below its minimum.
+      duration_minutes: 30,
       marks_per_question: maximum,
       negative_marks: 0,
       pass_percentage: 0,
