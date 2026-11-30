@@ -2494,6 +2494,20 @@ export default function HomePage() {
                 </div>
 
                 <button type="button" className="academy-more-link" onClick={() => setShowAcademyInfo((previous) => !previous)}>{showAcademyInfo ? "Back to Login" : "Know more about RACER ACADEMY  →"}</button>
+
+                <a
+                  className="main-app-download"
+                  href="/downloads/racer-academy.apk"
+                  download="RACER-ACADEMY.apk"
+                  aria-label="Download the RACER ACADEMY Android app"
+                >
+                  <span className="main-app-download-icon" aria-hidden="true">↓</span>
+                  <span className="main-app-download-copy">
+                    <strong>Download Main App</strong>
+                    <small>RACER ACADEMY · Android</small>
+                  </span>
+                  <span className="main-app-download-arrow" aria-hidden="true">↗</span>
+                </a>
               </section>
 
               {showAcademyInfo && announcements.length > 0 && (
@@ -3465,6 +3479,70 @@ export default function HomePage() {
           color: #64748b !important;
           font-size: 9px;
           line-height: 1.5;
+        }
+
+        .main-app-download {
+          display: flex;
+          align-items: center;
+          gap: 11px;
+          width: 100%;
+          min-height: 56px;
+          margin-top: 14px;
+          padding: 9px 13px;
+          border: 1px solid rgba(235, 190, 83, 0.42);
+          border-radius: 15px;
+          background: linear-gradient(115deg, rgba(255, 231, 166, 0.12), rgba(207, 151, 39, 0.08));
+          color: inherit;
+          text-decoration: none;
+          box-sizing: border-box;
+          transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+        }
+
+        .main-app-download:hover {
+          transform: translateY(-1px);
+          border-color: rgba(235, 190, 83, 0.76);
+          background: linear-gradient(115deg, rgba(255, 231, 166, 0.2), rgba(207, 151, 39, 0.14));
+        }
+
+        .main-app-download:focus-visible {
+          outline: 3px solid #f1c75f;
+          outline-offset: 3px;
+        }
+
+        .main-app-download-icon {
+          display: grid;
+          width: 34px;
+          height: 34px;
+          flex: 0 0 34px;
+          place-items: center;
+          border-radius: 11px;
+          background: linear-gradient(135deg, #f2d17a, #d49b2e);
+          color: #253657;
+          font-size: 20px;
+          font-weight: 900;
+        }
+
+        .main-app-download-copy {
+          display: grid;
+          flex: 1;
+          gap: 2px;
+        }
+
+        .main-app-download-copy strong {
+          color: #fff4d5;
+          font-size: 12px;
+          font-weight: 850;
+        }
+
+        .main-app-download-copy small {
+          color: #c6d3e7;
+          font-size: 9px;
+        }
+
+        .main-app-download-arrow {
+          color: #f2d17a;
+          font-size: 16px;
+          font-weight: 900;
         }
 
         .announcement-mini {
