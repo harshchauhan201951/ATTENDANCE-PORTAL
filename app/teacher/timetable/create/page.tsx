@@ -289,7 +289,7 @@ function CreateTimetableContent() {
         }
 
         const selectedClassKeys = new Set(classesToSave.map((name) => name.trim().toLowerCase()));
-        previousRows = (data || []).filter((row) => {
+        previousRows = (data || []).filter((row: (typeof previousRows)[number]) => {
           const overlapsSelectedClass = (row.class_names || []).some((name) => selectedClassKeys.has(String(name).trim().toLowerCase()));
           if (!overlapsSelectedClass) return false;
           // A full-week apply replaces the selected classes' complete weekly schedule.
