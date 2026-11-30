@@ -2226,7 +2226,7 @@ export default function HomePage() {
 
                 <div className="login-logo">
                   <div className="login-logo-icon">
-                    <Image src="/racer-academy-icon.png" alt="Racer Academy app icon" width={58} height={58} priority />
+                    <Image src="/racer-academy-login-icon.png" alt="Racer Academy app icon" width={58} height={58} priority />
                   </div>
 
                   <div>
@@ -2257,7 +2257,7 @@ export default function HomePage() {
                     </span>
                   </div>
                   <div className="mobile-welcome-art" aria-hidden="true">
-                    <Image src="/racer-academy-icon.png" alt="" width={112} height={112} priority />
+                    <Image src="/racer-academy-login-icon.png" alt="" width={112} height={112} priority />
                   </div>
                 </div>
 
@@ -2560,7 +2560,7 @@ export default function HomePage() {
           <div className="login-fetch-overlay" role="status" aria-live="polite" aria-busy="true">
             <div className="login-fetch-card">
               <div className="fetch-buddy-stage"><LearningBuddy mood="checking" /></div>
-              <div className="login-fetch-brand"><Image src="/racer-academy-icon.png" alt="" width={38} height={38} priority /><span>RACER <b>ACADEMY</b></span></div>
+              <div className="login-fetch-brand"><Image src="/racer-academy-login-icon.png" alt="" width={38} height={38} priority /><span>RACER <b>ACADEMY</b></span></div>
               <h2>Let’s check that, {loginType === "student" ? "superstar" : "teacher"}!</h2>
               <p>Securely checking your details and fetching your profile from RACER ACADEMY.</p>
               <div className="fetch-activity"><i /><i /><i /><span>CONNECTING TO RACER ACADEMY</span></div>
@@ -2573,7 +2573,7 @@ export default function HomePage() {
             <div className="login-success-card">
               <div className="login-success-spark login-success-spark--one" aria-hidden="true">✦</div>
               <div className="login-success-spark login-success-spark--two" aria-hidden="true">✧</div>
-              <div className="login-success-logo"><Image src="/racer-academy-icon.png" alt="" width={82} height={82} priority /></div>
+              <div className="login-success-logo"><Image src="/racer-academy-login-icon.png" alt="" width={82} height={82} priority /></div>
               <span className="login-success-eyebrow">RACER ACADEMY · VERIFIED</span>
               <h1>WOW, {welcomeName || (loginType === "student" ? "Superstar" : "Teacher")}!</h1>
               <p>Welcome to RACER ACADEMY. Your next great {loginType === "student" ? "learning adventure" : "classroom moment"} starts now.</p>
