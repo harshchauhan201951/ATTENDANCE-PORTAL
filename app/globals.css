@@ -9168,13 +9168,31 @@ main[data-racer-vip-module="homework"] .homeworkList .deleteButton { border-radi
   color: #7e2d27 !important;
 }
 
-/* Keep all fee-history actions compact and evenly sized on phone screens. */
+/* Keep fee-history exports grouped and compact on phone screens. */
 .racer-vip-fee-history .racer-vip-history-toolbar {
   align-items: stretch;
   flex-direction: column;
   gap: 10px;
 }
-.racer-vip-fee-history .racer-fee-export-actions {
+.racer-vip-fee-history .racer-fee-export-groups {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+.racer-vip-fee-history .racer-fee-export-group {
+  display: grid;
+  gap: 5px;
+}
+.racer-vip-fee-history .racer-fee-export-group h3 {
+  margin: 0;
+  color: #526982;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: .45px;
+  text-transform: uppercase;
+}
+.racer-vip-fee-history .racer-fee-export-actions,
+.racer-vip-fee-history .racer-fee-export-tool-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   width: 100%;
@@ -9195,10 +9213,10 @@ main[data-racer-vip-module="homework"] .homeworkList .deleteButton { border-radi
   align-items: center;
   justify-content: center;
 }
-@media (min-width: 440px) {
-  .racer-vip-fee-history .racer-fee-export-actions {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
+.racer-vip-fee-history .racer-fee-refresh-action {
+  background: #e8f4ff;
+  color: #17559a;
+  border: 1px solid #c5ddf5;
 }
 
 /* Bring the timetable's own heading closer to the fixed teacher app header on mobile. */

@@ -2167,20 +2167,37 @@ if (loading) {
         <section className="racer-vip-fee-history">
           <div className="racer-vip-history-toolbar">
             <div><h2>Fee History</h2><p>Complete student fee records</p></div>
-            <div className="racer-fee-export-actions">
-              <button type="button" className="racer-vip-refresh-fee" title="Download paid fees for this month as Excel" onClick={() => downloadFeeExcel("paid", "month")}>Paid Excel · Month</button>
-              <button type="button" className="racer-vip-refresh-fee" title="Download all paid fees as Excel" onClick={() => downloadFeeExcel("paid", "overall")}>Paid Excel · All</button>
-              <button type="button" className="racer-vip-refresh-fee" title="Download pending fees for this month as Excel" onClick={() => downloadFeeExcel("pending", "month")}>Pending Excel · Month</button>
-              <button type="button" className="racer-vip-refresh-fee" title="Download all pending fees as Excel" onClick={() => downloadFeeExcel("pending", "overall")}>Pending Excel · All</button>
-              <button type="button" className="racer-vip-refresh-fee" title="Download pending fees with dues for this month as Excel" onClick={() => downloadFeeExcel("dues", "month")}>Dues Excel · Month</button>
-              <button type="button" className="racer-vip-refresh-fee" title="Download all pending fees with dues as Excel" onClick={() => downloadFeeExcel("dues", "overall")}>Dues Excel · All</button>
-              <button type="button" className="racer-vip-refresh-fee racer-vip-pdf-export" title="Download paid fees for this month as PDF" onClick={() => downloadFeePdf("paid", "month")}>Paid PDF · Month</button>
-              <button type="button" className="racer-vip-refresh-fee racer-vip-pdf-export" title="Download all paid fees as PDF" onClick={() => downloadFeePdf("paid", "overall")}>Paid PDF · All</button>
-              <button type="button" className="racer-vip-refresh-fee racer-vip-pdf-export" title="Download pending fees for this month as PDF" onClick={() => downloadFeePdf("pending", "month")}>Pending PDF · Month</button>
-              <button type="button" className="racer-vip-refresh-fee racer-vip-pdf-export" title="Download all pending fees as PDF" onClick={() => downloadFeePdf("pending", "overall")}>Pending PDF · All</button>
-              <button type="button" className="racer-vip-refresh-fee racer-vip-pdf-export" title="Download pending fees with dues for this month as PDF" onClick={() => downloadFeePdf("dues", "month")}>Dues PDF · Month</button>
-              <button type="button" className="racer-vip-refresh-fee racer-vip-pdf-export" title="Download all pending fees with dues as PDF" onClick={() => downloadFeePdf("dues", "overall")}>Dues PDF · All</button>
-              <button type="button" className="racer-vip-refresh-fee" title="Open monthly fee overview" onClick={() => setMonthlyReportOpen(true)}>Monthly Fee</button>
+            <div className="racer-fee-export-groups">
+              <div className="racer-fee-export-group">
+                <h3>Excel Reports</h3>
+                <div className="racer-fee-export-actions">
+                  <button type="button" className="racer-vip-refresh-fee" title="Download paid fees for this month as Excel" aria-label="Paid fees, selected month, Excel" onClick={() => downloadFeeExcel("paid", "month")}>Paid · Month</button>
+                  <button type="button" className="racer-vip-refresh-fee" title="Download all paid fees as Excel" aria-label="Paid fees, all months, Excel" onClick={() => downloadFeeExcel("paid", "overall")}>Paid · All</button>
+                  <button type="button" className="racer-vip-refresh-fee" title="Download pending fees for this month as Excel" aria-label="Pending fees, selected month, Excel" onClick={() => downloadFeeExcel("pending", "month")}>Pending · Month</button>
+                  <button type="button" className="racer-vip-refresh-fee" title="Download all pending fees as Excel" aria-label="Pending fees, all months, Excel" onClick={() => downloadFeeExcel("pending", "overall")}>Pending · All</button>
+                  <button type="button" className="racer-vip-refresh-fee" title="Download pending fees with dues for this month as Excel" aria-label="Fees with dues, selected month, Excel" onClick={() => downloadFeeExcel("dues", "month")}>Dues · Month</button>
+                  <button type="button" className="racer-vip-refresh-fee" title="Download all pending fees with dues as Excel" aria-label="Fees with dues, all months, Excel" onClick={() => downloadFeeExcel("dues", "overall")}>Dues · All</button>
+                </div>
+              </div>
+              <div className="racer-fee-export-group">
+                <h3>PDF Reports</h3>
+                <div className="racer-fee-export-actions racer-fee-export-pdf-actions">
+                  <button type="button" className="racer-vip-refresh-fee racer-vip-pdf-export" title="Download paid fees for this month as PDF" aria-label="Paid fees, selected month, PDF" onClick={() => downloadFeePdf("paid", "month")}>Paid · Month</button>
+                  <button type="button" className="racer-vip-refresh-fee racer-vip-pdf-export" title="Download all paid fees as PDF" aria-label="Paid fees, all months, PDF" onClick={() => downloadFeePdf("paid", "overall")}>Paid · All</button>
+                  <button type="button" className="racer-vip-refresh-fee racer-vip-pdf-export" title="Download pending fees for this month as PDF" aria-label="Pending fees, selected month, PDF" onClick={() => downloadFeePdf("pending", "month")}>Pending · Month</button>
+                  <button type="button" className="racer-vip-refresh-fee racer-vip-pdf-export" title="Download all pending fees as PDF" aria-label="Pending fees, all months, PDF" onClick={() => downloadFeePdf("pending", "overall")}>Pending · All</button>
+                  <button type="button" className="racer-vip-refresh-fee racer-vip-pdf-export" title="Download pending fees with dues for this month as PDF" aria-label="Fees with dues, selected month, PDF" onClick={() => downloadFeePdf("dues", "month")}>Dues · Month</button>
+                  <button type="button" className="racer-vip-refresh-fee racer-vip-pdf-export" title="Download all pending fees with dues as PDF" aria-label="Fees with dues, all months, PDF" onClick={() => downloadFeePdf("dues", "overall")}>Dues · All</button>
+                </div>
+              </div>
+              <div className="racer-fee-export-group racer-fee-export-tools">
+                <h3>Other Actions</h3>
+                <div className="racer-fee-export-tool-actions">
+                  <button type="button" className="racer-vip-refresh-fee" title="Open monthly fee overview" onClick={() => setMonthlyReportOpen(true)}>Monthly Fee</button>
+                  <button type="button" className="racer-vip-refresh-fee racer-fee-refresh-action" title="Refresh fee records" onClick={() => void loadData(true)}>↻ Refresh Fees</button>
+                  <button type="button" className="racer-vip-refresh-fee" title="Open the fee entry form" onClick={() => { const entry = document.getElementById("racer-fee-entry") as HTMLDetailsElement | null; if (entry) { entry.open = true; entry.scrollIntoView({ behavior: "smooth", block: "start" }); } }}>Add Fee</button>
+                </div>
+              </div>
             </div>
           </div>
           <div className="racer-vip-search-wrap"><Icon name="search" /><input value={feeSearch} onChange={(e) => { setFeeSearch(e.target.value); setFeePage(1); }} placeholder="Search student by name or ID..." /></div>
