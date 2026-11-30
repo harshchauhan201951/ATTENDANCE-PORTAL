@@ -5,6 +5,7 @@ import { supabase } from "../../lib/supabase";
 import * as XLSX from "xlsx"; // RACER_FEES_EXCEL_EXPORT_V1
 import jsPDF from "jspdf";
 import { downloadPdfFile } from "../../../lib/download-pdf";
+import { downloadPdfPagesAsImages } from "../../../lib/academy-report-export";
 import { buildFeeReceiptPdf } from "../../../lib/fee-receipt-pdf";
 import { isStudentFeePeriodVisible } from "../../../lib/admission-date";
 import { getFeeAmounts } from "../../../lib/fee-amounts";
@@ -1805,7 +1806,7 @@ function downloadFeeExcel(kind: "paid" | "pending" | "dues", scope: "month" | "o
     setMessage(`${reportLabel} Excel downloaded (${exportRows.length} records).`);
   }
 
-  function downloadFeePdf(kind: "paid" | "pending" | "dues", scope: "month" | "overall") {
+  async function downloadFeePdf(kind: "paid" | "pending" | "dues", scope: "month" | "overall", asImages = false) {
     const wantedStatus = kind === "paid"
       ? ["SUBMITTED", "PAID", "PAID ONLINE"]
       : ["PENDING"];
@@ -1939,9 +1940,11 @@ function downloadFeeExcel(kind: "paid" | "pending" | "dues", scope: "month" | "o
       }
 
       const periodFile = scope === "month" ? `${String(month).padStart(2, "0")}-${year}` : "OVERALL";
-      downloadPdfFile(doc, `RACER-ACADEMY-${kind === "dues" ? "PENDING-WITH-DUES" : kind.toUpperCase()}-FEES-${periodFile}.pdf`);
+      const fileName = `RACER-ACADEMY-${kind === "dues" ? "PENDING-WITH-DUES" : kind.toUpperCase()}-FEES-${periodFile}.pdf`;
+      if (asImages) await downloadPdfPagesAsImages(doc, fileName);
+      else downloadPdfFile(doc, fileName);
       setError("");
-      setMessage(`${kind === "dues" ? "Pending with Dues" : kind === "paid" ? "Paid" : "Pending"} fees PDF downloaded (${rows.length} records).`);
+      setMessage(asImages ? `${kind === "dues" ? "Pending with Dues" : kind === "paid" ? "Paid" : "Pending"} fee report images downloaded with the academy signature and official seal (${rows.length} records).` : `${kind === "dues" ? "Pending with Dues" : kind === "paid" ? "Paid" : "Pending"} fees PDF downloaded (${rows.length} records).`);
     } catch (error) {
       setError(error instanceof Error ? error.message : "Fee PDF could not be downloaded.");
     }
@@ -2213,6 +2216,14 @@ if (loading) {
                   <button type="button" className="racer-vip-refresh-fee racer-vip-pdf-export" title="Download all pending fees as PDF" aria-label="Pending fees, all months, PDF" onClick={() => downloadFeePdf("pending", "overall")}>Pending · All</button>
                   <button type="button" className="racer-vip-refresh-fee racer-vip-pdf-export" title="Download pending fees with dues for this month as PDF" aria-label="Fees with dues, selected month, PDF" onClick={() => downloadFeePdf("dues", "month")}>Dues · Month</button>
                   <button type="button" className="racer-vip-refresh-fee racer-vip-pdf-export" title="Download all pending fees with dues as PDF" aria-label="Fees with dues, all months, PDF" onClick={() => downloadFeePdf("dues", "overall")}>Dues · All</button>
+                </div>
+              </div>
+              <div className="racer-fee-export-group">
+                <h3>Overall Images</h3>
+                <div className="racer-fee-export-actions">
+                  <button type="button" className="racer-vip-refresh-fee" title="Download all paid fee report pages as stamped images" aria-label="Paid fees overall images" onClick={() => void downloadFeePdf("paid", "overall", true)}>Paid · All</button>
+                  <button type="button" className="racer-vip-refresh-fee" title="Download all pending fee report pages as stamped images" aria-label="Pending fees overall images" onClick={() => void downloadFeePdf("pending", "overall", true)}>Pending · All</button>
+                  <button type="button" className="racer-vip-refresh-fee" title="Download all dues fee report pages as stamped images" aria-label="Dues fees overall images" onClick={() => void downloadFeePdf("dues", "overall", true)}>Dues · All</button>
                 </div>
               </div>
               <div className="racer-fee-export-group racer-fee-export-tools">

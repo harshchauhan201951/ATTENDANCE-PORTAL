@@ -11,6 +11,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "../../../../lib/supabase";
 import jsPDF from "jspdf";
 import { downloadPdfFile } from "../../../../lib/download-pdf";
+import { downloadPdfPagesAsImages } from "../../../../lib/academy-report-export";
 import { isStudentEligibleForDate } from "../../../../lib/admission-date";
 import * as XLSX from "xlsx";
 
@@ -2336,7 +2337,7 @@ function TeacherQuizResultsContent() {
     }
   };
 
-  const downloadOverallPdf = async (reportDate?: string) => {
+  const downloadOverallPdf = async (reportDate?: string, asImages = false) => {
     setFilterLoading(true);
 
     try {
@@ -2557,7 +2558,9 @@ function TeacherQuizResultsContent() {
         reportDate || (selectedDate !== "ALL" ? selectedDate : currentQuiz?.scheduled_date || null)
       );
 
-      downloadPdfFile(pdf, reportDate ? "RACER_ACADEMY_"+reportDate+"_QUIZ_RESULTS.pdf" : "RACER_ACADEMY_OVERALL_QUIZ_RESULTS.pdf");
+      const fileName = reportDate ? `RACER_ACADEMY_${reportDate}_QUIZ_RESULTS.pdf` : "RACER_ACADEMY_OVERALL_QUIZ_RESULTS.pdf";
+      if (asImages) await downloadPdfPagesAsImages(pdf, fileName);
+      else downloadPdfFile(pdf, fileName);
     } finally {
       setFilterLoading(false);
     }
@@ -2715,6 +2718,13 @@ function TeacherQuizResultsContent() {
             {filterLoading
               ? "Preparing Excel..."
               : "Download Overall Excel"}
+          </button>
+          <button
+            style={{ ...styles.pdfButton, background: "#334155", marginLeft: "10px" }}
+            onClick={() => downloadOverallPdf(undefined, true)}
+            disabled={filterLoading}
+          >
+            {filterLoading ? "Preparing Images..." : "Download Overall Images"}
           </button>
 
         </section>
@@ -2875,6 +2885,11 @@ function TeacherQuizResultsContent() {
                       {dateGroup.date !== "unknown" ? (
                         <button type="button" style={{...styles.dateBulkButton, marginRight: "0", background: "#0f172a"}} disabled={filterLoading} onClick={() => downloadOverallPdf(dateGroup.date)}>
                           {filterLoading ? "PREPARING..." : "PDF"}
+                        </button>
+                      ) : null}
+                      {dateGroup.date !== "unknown" ? (
+                        <button type="button" style={{...styles.dateBulkButton, marginRight: "0", background: "#334155"}} disabled={filterLoading} onClick={() => downloadOverallPdf(dateGroup.date, true)}>
+                          {filterLoading ? "PREPARING..." : "IMAGES"}
                         </button>
                       ) : null}
 

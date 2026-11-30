@@ -6,6 +6,7 @@ import jsPDF from "jspdf";
 import * as XLSX from "xlsx";
 import { supabase } from "../../../../lib/supabase";
 import { downloadPdfFile } from "../../../../lib/download-pdf";
+import { downloadPdfPagesAsImages } from "../../../../lib/academy-report-export";
 
 type Student = { id: number; student_name: string | null; student_username: string | null; class_name: string | null; is_active: boolean | null };
 type OfflineTest = { id: number; title: string; description: string | null; class_name: string | null; target_classes: string[] | null; scheduled_date: string | null; created_at: string | null; created_by: number | null };
@@ -302,7 +303,7 @@ export default function TeacherOfflineTestsPage() {
     XLSX.writeFile(workbook, `RACER_ACADEMY_${cleanFilePart(selectedTest?.title || "OfflineQuiz")}_OVERALL.xlsx`);
   }
 
-  function downloadOverallPdf() {
+  async function downloadOverallPdf(asImages = false) {
     if (!selectedTestId || !results.length) return;
     const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
     const pageWidth = pdf.internal.pageSize.getWidth();
@@ -355,13 +356,15 @@ export default function TeacherOfflineTestsPage() {
       y += 7;
     });
     const name = cleanFilePart(selectedTest?.title || "OfflineQuiz");
-    downloadPdfFile(pdf, `RACER_ACADEMY_${name}_OVERALL.pdf`);
+    const fileName = `RACER_ACADEMY_${name}_OVERALL.pdf`;
+    if (asImages) await downloadPdfPagesAsImages(pdf, fileName);
+    else downloadPdfFile(pdf, fileName);
   }
 
   return (
-    <main className="min-h-screen bg-[#f5f7fc] text-slate-900">
-      <div className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-8">
-        <header className="mb-6 flex items-center justify-between gap-3">
+    <main className="min-h-screen min-w-0 overflow-x-hidden bg-[#f5f7fc] text-slate-900">
+      <div className="mx-auto w-full min-w-0 max-w-6xl px-4 py-5 pb-28 sm:px-6 sm:py-8 sm:pb-8">
+        <header className="mb-6 flex min-w-0 flex-wrap items-center justify-between gap-3">
           <div>
             <button onClick={() => router.push("/teacher/quiz-tests")} className="mb-2 text-xs font-bold text-indigo-600 hover:text-indigo-800">← Quiz Management</button>
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-cyan-700">Teacher tools</p>
@@ -371,9 +374,9 @@ export default function TeacherOfflineTestsPage() {
           <div className="hidden rounded-2xl border border-cyan-100 bg-white px-4 py-3 text-right shadow-sm sm:block"><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Students in roster</p><p className="text-xl font-black text-cyan-700">{classStudents.length}</p></div>
         </header>
 
-        <div className="grid gap-5">
-          <section id="offline-test-entry" className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-            <div className="mb-5 flex items-center justify-between"><div><h2 className="text-lg font-black">{editingTestId ? "Edit saved test marks" : "Enter class marks"}</h2><p className="text-xs text-slate-500">Every active student in the selected class is listed.</p></div><span className={`rounded-full px-3 py-1 text-[10px] font-black ${editingTestId ? "bg-amber-50 text-amber-700" : "bg-cyan-50 text-cyan-700"}`}>{editingTestId ? "EDITING SAVED TEST" : "NEW TEST"}</span></div>
+        <div className="grid min-w-0 gap-5">
+          <section id="offline-test-entry" className="scroll-mt-24 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <div className="mb-5 flex min-w-0 flex-wrap items-center justify-between gap-2"><div className="min-w-0"><h2 className="text-lg font-black">{editingTestId ? "Edit saved test marks" : "Enter class marks"}</h2><p className="text-xs text-slate-500">Every active student in the selected class is listed.</p></div><span className={`shrink-0 rounded-full px-3 py-1 text-[10px] font-black ${editingTestId ? "bg-amber-50 text-amber-700" : "bg-cyan-50 text-cyan-700"}`}>{editingTestId ? "EDITING SAVED TEST" : "NEW TEST"}</span></div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="text-xs font-bold text-slate-600">Test name<div className="mt-1.5 flex h-11 items-center rounded-xl border border-cyan-200 bg-cyan-50 px-3 text-sm font-black text-cyan-800">{editingTestId ? tests.find((test) => test.id === editingTestId)?.title.slice(PREFIX.length) : nextTestTitle}<span className="ml-2 text-[10px] font-semibold text-cyan-700">{editingTestId ? "Saved test" : "Auto numbered"}</span></div></div>
               <label className="text-xs font-bold text-slate-600">Test date<input type="date" value={date} onChange={(event) => setDate(event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-medium outline-none focus:border-cyan-400" /></label>
@@ -381,22 +384,22 @@ export default function TeacherOfflineTestsPage() {
             </div>
 
             {rows.length ? <>
-              <div className="mt-5 grid grid-cols-3 gap-2">
-                <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Roster students</p><p className="mt-1 text-lg font-black">{rows.length}</p></div>
-                <div className="rounded-xl bg-cyan-50 p-3"><p className="text-[10px] font-bold uppercase text-cyan-700">Marks entered</p><p className="mt-1 text-lg font-black text-cyan-800">{enteredCount}/{rows.length}</p></div>
-                <div className="rounded-xl bg-indigo-50 p-3"><p className="text-[10px] font-bold uppercase text-indigo-700">Current average</p><p className="mt-1 text-lg font-black text-indigo-800">{average.toFixed(2)} / {Number(totalMarks) || 100}</p></div>
+              <div className="mt-5 grid min-w-0 grid-cols-3 gap-1.5 sm:gap-2">
+                <div className="min-w-0 rounded-xl bg-slate-50 p-2 sm:p-3"><p className="break-words text-[9px] font-bold uppercase text-slate-500 sm:text-[10px]">Roster students</p><p className="mt-1 text-base font-black sm:text-lg">{rows.length}</p></div>
+                <div className="min-w-0 rounded-xl bg-cyan-50 p-2 sm:p-3"><p className="break-words text-[9px] font-bold uppercase text-cyan-700 sm:text-[10px]">Marks entered</p><p className="mt-1 text-base font-black text-cyan-800 sm:text-lg">{enteredCount}/{rows.length}</p></div>
+                <div className="min-w-0 rounded-xl bg-indigo-50 p-2 sm:p-3"><p className="break-words text-[9px] font-bold uppercase text-indigo-700 sm:text-[10px]">Current average</p><p className="mt-1 whitespace-nowrap text-sm font-black text-indigo-800 sm:text-lg">{average.toFixed(2)} / {Number(totalMarks) || 100}</p></div>
               </div>
               <div className="mt-4 hidden overflow-hidden rounded-xl border border-slate-200 sm:block">
                 <div className="grid grid-cols-[42px_minmax(220px,1.6fr)_minmax(95px,.7fr)_minmax(135px,1fr)_minmax(115px,.75fr)_minmax(145px,1fr)] gap-2 bg-slate-50 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-slate-500"><span>#</span><span>Student name</span><span>Class</span><span>Student UID</span><span className="text-right">Total marks</span><span className="text-right">Obtained marks</span></div>
                 <div className="divide-y divide-slate-100">{rows.map((row, index) => <div key={row.student.id} className="grid grid-cols-[42px_minmax(220px,1.6fr)_minmax(95px,.7fr)_minmax(135px,1fr)_minmax(115px,.75fr)_minmax(145px,1fr)] items-center gap-2 px-3 py-2"><span className="text-xs font-bold text-slate-400">{index + 1}</span><span className="truncate text-sm font-bold text-slate-800">{row.student.student_name || "Unnamed student"}</span><span className="truncate rounded-md bg-slate-100 px-1.5 py-1 text-center text-[10px] font-bold text-slate-600">{row.student.class_name || "—"}</span><span className="truncate text-xs font-semibold text-slate-500">{row.student.student_username || `SDUID-${row.student.id}`}</span><span className="text-right text-sm font-bold tabular-nums text-slate-600">{Number(totalMarks) || 100}</span><input aria-label={`Obtained marks for ${row.student.student_name || "student"}`} type="number" min="0" max={Number(totalMarks) || 100} step="0.01" placeholder="Marks" value={row.marks} onChange={(event) => setMarksByStudent((current) => ({ ...current, [row.student.id]: event.target.value }))} className="h-9 w-full rounded-lg border border-slate-200 px-2 text-right text-sm font-black tabular-nums outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100" /></div>)}</div>
               </div>
               <div className="mt-4 space-y-2 sm:hidden">{rows.map((row, index) => <article key={row.student.id} className="rounded-xl border border-slate-200 bg-white p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-black text-slate-800">{index + 1}. {row.student.student_name || "Unnamed student"}</p><p className="mt-1 truncate text-[10px] font-semibold text-slate-500">Class {row.student.class_name || "—"} · UID {row.student.student_username || `SDUID-${row.student.id}`}</p></div><label className="w-24 shrink-0 text-right text-[9px] font-bold uppercase text-slate-500">Obtained / {Number(totalMarks) || 100}<input aria-label={`Obtained marks for ${row.student.student_name || "student"}`} type="number" min="0" max={Number(totalMarks) || 100} step="0.01" placeholder="Marks" value={row.marks} onChange={(event) => setMarksByStudent((current) => ({ ...current, [row.student.id]: event.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-2 text-right text-sm font-black tabular-nums outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100" /></label></div></article>)}</div>
-              <div className="mt-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><p className="text-[11px] text-slate-500">Enter <strong>0</strong> for absent students so the class average includes everyone.</p><div className="flex flex-wrap gap-2"><button onClick={saveTest} disabled={saving || loading || rows.length === 0} className="min-h-11 rounded-xl bg-cyan-700 px-5 py-3 text-sm font-black text-white shadow-md shadow-cyan-100 transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:opacity-50">{saving ? "Saving student marks…" : editingTestId ? "Update saved test" : "Save test and all marks"}</button>{editingTestId ? <button type="button" onClick={cancelEdit} disabled={saving} className="min-h-11 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600">Cancel edit</button> : null}</div></div>
+              <div className="mt-4 flex min-w-0 flex-col justify-between gap-3 sm:flex-row sm:items-center"><p className="text-[11px] text-slate-500">Marks stay on this screen until you press <strong>Save</strong>. Enter <strong>0</strong> for absent students so the class average includes everyone.</p><div className="flex flex-wrap gap-2"><button type="button" onClick={saveTest} disabled={saving || loading || rows.length === 0} className="min-h-11 rounded-xl bg-cyan-700 px-5 py-3 text-sm font-black text-white shadow-md shadow-cyan-100 transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:opacity-50">{saving ? "Saving student marks…" : editingTestId ? "Update saved test" : "Save test and all marks"}</button>{editingTestId ? <button type="button" onClick={cancelEdit} disabled={saving} className="min-h-11 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600">Cancel edit</button> : null}</div></div>
             </> : <div className="mt-5 rounded-xl border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-500">{loading ? "Loading all students…" : "No active students are available in your roster."}</div>}
           </section>
 
           <aside className="space-y-5">
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
               <div className="mb-3"><h2 className="font-black">Saved offline tests</h2><p className="text-xs text-slate-500">Open a class test to see student marks and average.</p></div>
               {loading ? <p className="py-5 text-sm text-slate-400">Loading saved tests…</p> : tests.length ? <div className="max-h-96 space-y-2 overflow-auto">{tests.map((test) => <div key={test.id} className={`flex items-center gap-2 rounded-xl border p-2 transition ${selectedTestId === test.id ? "border-cyan-300 bg-cyan-50" : "border-slate-200 hover:border-cyan-200"}`}><button type="button" onClick={() => void showTest(test)} className="min-w-0 flex-1 rounded-lg p-1 text-left"><span className="block truncate text-sm font-bold text-slate-800">{test.title.slice(PREFIX.length)}</span><span className="mt-1 flex justify-between gap-2 text-[10px] font-semibold text-slate-500"><span className="truncate">#{test.id} · {test.target_classes?.join(", ") || test.class_name || "All classes"}</span><span className="shrink-0">{test.scheduled_date || ""}</span></span></button><button type="button" onClick={() => void editOfflineTest(test)} disabled={saving || deletingTestId === test.id} aria-label={`Edit ${test.title.slice(PREFIX.length)}`} className="shrink-0 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-black text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-wait disabled:opacity-50">Edit</button><button type="button" onClick={() => void deleteOfflineTest(test)} disabled={deletingTestId === test.id || saving} aria-label={`Delete ${test.title.slice(PREFIX.length)}`} className="shrink-0 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-black text-red-700 transition hover:bg-red-50 disabled:cursor-wait disabled:opacity-50">{deletingTestId === test.id ? "Deleting…" : "Delete"}</button></div>)}</div> : <p className="rounded-xl bg-slate-50 px-3 py-5 text-center text-xs text-slate-500">No offline tests saved yet.</p>}
             </section>
@@ -412,7 +415,8 @@ export default function TeacherOfflineTestsPage() {
                   <span className="rounded-xl bg-indigo-50 px-3 py-2 text-right"><span className="block text-[9px] font-bold uppercase text-indigo-600">Average</span><span className="text-lg font-black text-indigo-800">{resultAverage.toFixed(2)} / {selectedMaximum}</span></span>
                 </div>
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <button type="button" onClick={downloadOverallPdf} disabled={!results.length} className="rounded-lg bg-indigo-700 px-3 py-2 text-xs font-black text-white disabled:opacity-50">Overall PDF</button>
+                  <button type="button" onClick={() => void downloadOverallPdf()} disabled={!results.length} className="rounded-lg bg-indigo-700 px-3 py-2 text-xs font-black text-white disabled:opacity-50">Overall PDF</button>
+                  <button type="button" onClick={() => void downloadOverallPdf(true)} disabled={!results.length} className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-black text-indigo-700 disabled:opacity-50">Overall Images</button>
                   <button type="button" onClick={downloadOverallExcel} disabled={!results.length} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-black text-white disabled:opacity-50">Overall Excel</button>
                 </div>
                 <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">

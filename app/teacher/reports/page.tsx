@@ -11,6 +11,7 @@ import { createClient } from "@supabase/supabase-js";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import { downloadPdfFile } from "../../../lib/download-pdf";
+import { downloadPdfPagesAsImages } from "../../../lib/academy-report-export";
 import { isOnOrAfterAdmission, isStudentRecordVisibleOnDate } from "../../../lib/admission-date";
 
 const supabase = createClient(
@@ -1418,8 +1419,8 @@ export default function TeacherReportsPage() {
     }
   }
 
-  async function downloadOverallAssessmentPdf(testNameValue: string, testDateValue: string, includeImages: boolean) {
-    const loadingKey = `${testNameValue}__${testDateValue}__${includeImages ? "images" : "no-images"}`;
+  async function downloadOverallAssessmentPdf(testNameValue: string, testDateValue: string, includeImages: boolean, asPngImages = false) {
+    const loadingKey = `${testNameValue}__${testDateValue}__${asPngImages ? includeImages ? "png-images" : "png-no-images" : includeImages ? "images" : "no-images"}`;
     setAssessmentPdfLoading(loadingKey);
     setAssessmentError("");
     setAssessmentMessage("");
@@ -1526,8 +1527,10 @@ export default function TeacherReportsPage() {
       }
       const safeTest = testNameValue.replace(/[^a-z0-9]+/gi, "_");
       const imageSuffix = includeImages ? "WITH_IMAGES" : "WITHOUT_IMAGES";
-      downloadPdfFile(doc, `RACER_ACADEMY_${safeTest}_${testDateValue}_OVERALL_RESULTS_${imageSuffix}.pdf`);
-      setAssessmentMessage(`Overall ${includeImages ? "with-images" : "without-images"} PDF downloaded for ${studentIds.length} students.`);
+      const fileName = `RACER_ACADEMY_${safeTest}_${testDateValue}_OVERALL_RESULTS_${imageSuffix}.pdf`;
+      if (asPngImages) await downloadPdfPagesAsImages(doc, fileName);
+      else downloadPdfFile(doc, fileName);
+      setAssessmentMessage(asPngImages ? `Overall ${includeImages ? "with-images" : "without-images"} report PNG pages downloaded for ${studentIds.length} students, with the academy signature and official seal.` : `Overall ${includeImages ? "with-images" : "without-images"} PDF downloaded for ${studentIds.length} students.`);
     } catch (error) {
       setAssessmentError(error instanceof Error ? error.message : "Overall result PDF could not be downloaded.");
     } finally {
@@ -3003,6 +3006,14 @@ export default function TeacherReportsPage() {
 
                           <button type="button" disabled={Boolean(assessmentPdfLoading)} onClick={() => void downloadOverallAssessmentPdf(first.test_name, first.test_date, false)} style={{ ...styles.pdfButton, background: "#e0f2fe", color: "#075985", opacity: assessmentPdfLoading && !overallPdfBusy ? 0.55 : 1, cursor: assessmentPdfLoading ? "wait" : "pointer" }}>
                             {overallPdfBusy && assessmentPdfLoading.endsWith("__no-images") ? "Building PDF…" : "Overall PDF · No Images"}
+                          </button>
+
+                          <button type="button" disabled={Boolean(assessmentPdfLoading)} onClick={() => void downloadOverallAssessmentPdf(first.test_name, first.test_date, true, true)} style={{ ...styles.pdfButton, background: "#334155", color: "#fff", opacity: assessmentPdfLoading && !overallPdfBusy ? 0.55 : 1, cursor: assessmentPdfLoading ? "wait" : "pointer" }}>
+                            {assessmentPdfLoading.endsWith("__png-images") ? "Building images…" : "Overall Images · With photos"}
+                          </button>
+
+                          <button type="button" disabled={Boolean(assessmentPdfLoading)} onClick={() => void downloadOverallAssessmentPdf(first.test_name, first.test_date, false, true)} style={{ ...styles.pdfButton, background: "#475569", color: "#fff", opacity: assessmentPdfLoading && !overallPdfBusy ? 0.55 : 1, cursor: assessmentPdfLoading ? "wait" : "pointer" }}>
+                            {assessmentPdfLoading.endsWith("__png-no-images") ? "Building images…" : "Overall Images · No photos"}
                           </button>
 
                           <button
