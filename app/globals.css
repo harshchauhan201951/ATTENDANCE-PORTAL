@@ -9218,6 +9218,18 @@ main[data-racer-vip-module="homework"] .homeworkList .deleteButton { border-radi
   color: #17559a;
   border: 1px solid #c5ddf5;
 }
+.racer-vip-module-page .racer-vip-fee-filter-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.racer-vip-module-page .racer-vip-fee-filter-row button {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 4px;
+  font-size: 9px;
+}
 
 /* Bring the timetable's own heading closer to the fixed teacher app header on mobile. */
 @media (max-width: 640px) {
