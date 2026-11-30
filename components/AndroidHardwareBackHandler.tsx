@@ -43,7 +43,7 @@ export default function AndroidHardwareBackHandler() {
       const history = routeHistoryRef.current;
       const previousPath = history.length > 1 ? history[history.length - 2] : undefined;
       const previousIsInRole = previousPath?.startsWith(`/${role}/`) || previousPath === `/${role}`;
-      if (previousIsInRole) {
+      if (previousPath && previousIsInRole) {
         // Use the WebView's real route history so Android Back and in-app
         // navigation stay in sync.
         history.pop();
