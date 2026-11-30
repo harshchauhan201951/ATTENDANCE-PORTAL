@@ -19,9 +19,8 @@ export default function TeacherOfflineTestsPage() {
   const [students, setStudents] = useState<Student[]>([]);
   const [tests, setTests] = useState<OfflineTest[]>([]);
   const [selectedClass, setSelectedClass] = useState("");
-  const [title, setTitle] = useState("");
   const [date, setDate] = useState(today);
-  const [totalMarks, setTotalMarks] = useState("100");
+  const [totalMarks, setTotalMarks] = useState("");
   const [marksByStudent, setMarksByStudent] = useState<Record<number, string>>({});
   const [results, setResults] = useState<Result[]>([]);
   const [selectedTestId, setSelectedTestId] = useState<number | null>(null);
@@ -32,7 +31,7 @@ export default function TeacherOfflineTestsPage() {
   const loadWorkspace = useCallback(async () => {
     setLoading(true);
     const [studentsResponse, testsResponse] = await Promise.all([
-      supabase.from("students").select("id,student_name,student_username,class_name,is_active").eq("is_active", true).order("student_name"),
+      supabase.from("students").select("id,student_name,student_username,class_name,is_active").order("student_name"),
       supabase.from("quiz_tests").select("id,title,description,class_name,target_classes,scheduled_date,created_at,created_by").like("title", `${PREFIX}%`).order("created_at", { ascending: false }),
     ]);
     if (studentsResponse.error) setMessage(`Could not load students: ${studentsResponse.error.message}`);
@@ -48,12 +47,14 @@ export default function TeacherOfflineTestsPage() {
     void loadWorkspace();
   }, [loadWorkspace]);
 
-  const classes = useMemo(() => Array.from(new Set(students.map((student) => String(student.class_name || "").trim().toUpperCase()).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), [students]);
-  const classStudents = useMemo(() => students.filter((student) => String(student.class_name || "").trim().toUpperCase() === selectedClass), [students, selectedClass]);
+  const classes = useMemo(() => Array.from(new Set(students.filter((student) => student.is_active !== false).map((student) => String(student.class_name || "").trim().toUpperCase()).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), [students]);
+  const classStudents = useMemo(() => students.filter((student) => student.is_active !== false && String(student.class_name || "").trim().toUpperCase() === selectedClass), [students, selectedClass]);
   const rows = useMemo(() => classStudents.map((student) => ({ student, marks: marksByStudent[student.id] || "" })), [classStudents, marksByStudent]);
   const enteredCount = rows.filter((row) => row.marks.trim() !== "").length;
   const enteredSum = rows.reduce((sum, row) => sum + (row.marks.trim() === "" ? 0 : Number(row.marks)), 0);
   const average = enteredCount ? enteredSum / enteredCount : 0;
+  const nextTestNumber = useMemo(() => Math.max(tests.length, ...tests.map((test) => Number(test.title.match(/Offline Quiz Test\s*(\d+)/i)?.[1] || 0))) + 1, [tests]);
+  const nextTestTitle = `Offline Quiz Test ${nextTestNumber}`;
 
   async function showTest(test: OfflineTest) {
     setSelectedTestId(test.id);
@@ -71,11 +72,10 @@ export default function TeacherOfflineTestsPage() {
 
   async function saveTest() {
     setMessage("");
-    const cleanTitle = title.trim();
-    const maximum = Number(totalMarks);
+    const cleanTitle = nextTestTitle;
+    const maximum = totalMarks.trim() === "" ? 100 : Number(totalMarks);
     const teacherId = Number(localStorage.getItem("attendance_teacher_id") || localStorage.getItem("teacherId") || localStorage.getItem("teacher_id"));
     if (!Number.isFinite(teacherId) || teacherId <= 0) return setMessage("Teacher account ID was not found. Please sign in again.");
-    if (!cleanTitle) return setMessage("Enter a test name.");
     if (!selectedClass) return setMessage("Select a class.");
     if (!rows.length) return setMessage("There are no active students in this class.");
     if (!Number.isFinite(maximum) || maximum <= 0) return setMessage("Enter a valid total mark greater than zero.");
@@ -127,7 +127,6 @@ export default function TeacherOfflineTestsPage() {
     if (failed.length) {
       setMessage(`Saved ${outcomes.length - failed.length} of ${outcomes.length}. ${failed[0].student.student_name || "A student"}: ${failed[0].error || "save failed"}. Open this test below to review saved marks.`);
     } else {
-      setTitle("");
       setMarksByStudent({});
       setMessage(`Saved ${cleanTitle} for ${rows.length} students. Class average: ${average.toFixed(2)} / ${maximum}.`);
     }
@@ -151,7 +150,7 @@ export default function TeacherOfflineTestsPage() {
             <button onClick={() => router.push("/teacher/quiz-tests")} className="mb-2 text-xs font-bold text-indigo-600 hover:text-indigo-800">← Quiz Management</button>
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-cyan-700">Teacher tools</p>
             <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">Offline Tests</h1>
-            <p className="mt-1 text-sm text-slate-500">Select a class, record each student’s marks and review the class average.</p>
+            <p className="mt-1 text-sm text-slate-500">Select a class, record the full student roster and review the class average. Scores are saved as Quiz marks.</p>
           </div>
           <div className="hidden rounded-2xl border border-cyan-100 bg-white px-4 py-3 text-right shadow-sm sm:block"><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Active students</p><p className="text-xl font-black text-cyan-700">{classStudents.length}</p></div>
         </header>
@@ -160,21 +159,21 @@ export default function TeacherOfflineTestsPage() {
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
             <div className="mb-5 flex items-center justify-between"><div><h2 className="text-lg font-black">Enter class marks</h2><p className="text-xs text-slate-500">Every active student in the selected class is listed.</p></div><span className="rounded-full bg-cyan-50 px-3 py-1 text-[10px] font-black text-cyan-700">NEW TEST</span></div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="text-xs font-bold text-slate-600">Test name<input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Chapter 4 Test" className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-medium outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100" /></label>
+              <div className="text-xs font-bold text-slate-600">Test name<div className="mt-1.5 flex h-11 items-center rounded-xl border border-cyan-200 bg-cyan-50 px-3 text-sm font-black text-cyan-800">{nextTestTitle}<span className="ml-2 text-[10px] font-semibold text-cyan-700">Auto numbered</span></div></div>
               <label className="text-xs font-bold text-slate-600">Class<select value={selectedClass} onChange={(event) => { setSelectedClass(event.target.value); setSelectedTestId(null); setMarksByStudent({}); }} disabled={loading} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold outline-none focus:border-cyan-400"><option value="">Select class</option>{classes.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
               <label className="text-xs font-bold text-slate-600">Test date<input type="date" value={date} onChange={(event) => setDate(event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-medium outline-none focus:border-cyan-400" /></label>
-              <label className="text-xs font-bold text-slate-600">Total marks<input type="number" min="0.01" step="0.01" value={totalMarks} onChange={(event) => setTotalMarks(event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-medium outline-none focus:border-cyan-400" /></label>
+              <label className="text-xs font-bold text-slate-600">Total marks <span className="font-medium text-slate-400">(optional)</span><input type="number" min="0.01" step="0.01" value={totalMarks} onChange={(event) => setTotalMarks(event.target.value)} placeholder="Leave blank for 100" className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-medium outline-none focus:border-cyan-400" /></label>
             </div>
 
             {selectedClass ? <>
               <div className="mt-5 grid grid-cols-3 gap-2">
                 <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Class students</p><p className="mt-1 text-lg font-black">{rows.length}</p></div>
                 <div className="rounded-xl bg-cyan-50 p-3"><p className="text-[10px] font-bold uppercase text-cyan-700">Marks entered</p><p className="mt-1 text-lg font-black text-cyan-800">{enteredCount}/{rows.length}</p></div>
-                <div className="rounded-xl bg-indigo-50 p-3"><p className="text-[10px] font-bold uppercase text-indigo-700">Current average</p><p className="mt-1 text-lg font-black text-indigo-800">{average.toFixed(2)} / {Number(totalMarks) || 0}</p></div>
+                <div className="rounded-xl bg-indigo-50 p-3"><p className="text-[10px] font-bold uppercase text-indigo-700">Current average</p><p className="mt-1 text-lg font-black text-indigo-800">{average.toFixed(2)} / {Number(totalMarks) || 100}</p></div>
               </div>
               <div className="mt-4 overflow-hidden rounded-xl border border-slate-200">
-                <div className="grid grid-cols-[44px_minmax(0,1fr)_minmax(95px,140px)] gap-2 bg-slate-50 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-slate-500"><span>#</span><span>Student name</span><span className="text-right">Obtained marks</span></div>
-                <div className="max-h-[420px] divide-y divide-slate-100 overflow-auto">{rows.map((row, index) => <div key={row.student.id} className="grid grid-cols-[44px_minmax(0,1fr)_minmax(95px,140px)] items-center gap-2 px-3 py-2"><span className="text-xs font-bold text-slate-400">{index + 1}</span><div className="min-w-0"><p className="truncate text-sm font-bold text-slate-800">{row.student.student_name || "Unnamed student"}</p><p className="truncate text-[10px] text-slate-400">{row.student.student_username || `Student ${row.student.id}`}</p></div><input aria-label={`Obtained marks for ${row.student.student_name || "student"}`} type="number" min="0" max={Number(totalMarks) || undefined} step="0.01" placeholder={`/${Number(totalMarks) || "total"}`} value={row.marks} onChange={(event) => setMarksByStudent((current) => ({ ...current, [row.student.id]: event.target.value }))} className="h-9 w-full rounded-lg border border-slate-200 px-2 text-right text-sm font-black tabular-nums outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100" /></div>)}</div>
+                <div className="grid grid-cols-[30px_minmax(0,1fr)_60px_minmax(76px,100px)] gap-2 bg-slate-50 px-3 py-2 text-[9px] font-black uppercase tracking-wider text-slate-500 sm:grid-cols-[44px_minmax(0,1fr)_90px_minmax(95px,140px)] sm:text-[10px]"><span>#</span><span>Student name</span><span>Class</span><span className="text-right">Marks</span></div>
+                <div className="max-h-[420px] divide-y divide-slate-100 overflow-auto">{rows.map((row, index) => <div key={row.student.id} className="grid grid-cols-[30px_minmax(0,1fr)_60px_minmax(76px,100px)] items-center gap-2 px-3 py-2 sm:grid-cols-[44px_minmax(0,1fr)_90px_minmax(95px,140px)]"><span className="text-xs font-bold text-slate-400">{index + 1}</span><div className="min-w-0"><p className="truncate text-sm font-bold text-slate-800">{row.student.student_name || "Unnamed student"}</p><p className="truncate text-[10px] text-slate-400">{row.student.student_username || `Student ${row.student.id}`}</p></div><span className="truncate rounded-md bg-slate-100 px-1.5 py-1 text-center text-[10px] font-bold text-slate-600">{row.student.class_name || selectedClass}</span><input aria-label={`Obtained marks for ${row.student.student_name || "student"}`} type="number" min="0" max={Number(totalMarks) || 100} step="0.01" placeholder={`/${Number(totalMarks) || 100}`} value={row.marks} onChange={(event) => setMarksByStudent((current) => ({ ...current, [row.student.id]: event.target.value }))} className="h-9 w-full rounded-lg border border-slate-200 px-2 text-right text-sm font-black tabular-nums outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100" /></div>)}</div>
               </div>
               <div className="mt-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><p className="text-[11px] text-slate-500">Enter <strong>0</strong> for absent students so the class average includes everyone.</p><button onClick={saveTest} disabled={saving || loading || rows.length === 0} className="min-h-11 rounded-xl bg-cyan-700 px-5 py-3 text-sm font-black text-white shadow-md shadow-cyan-100 transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:opacity-50">{saving ? "Saving student marks…" : "Save test and all marks"}</button></div>
             </> : <div className="mt-5 rounded-xl border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-500">Choose a class to load every active student and enter their marks.</div>}
