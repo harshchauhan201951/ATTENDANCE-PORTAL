@@ -1685,7 +1685,7 @@ export default function TeacherFeesPage() {
     const summarySheet = XLSX.utils.aoa_to_sheet([
       ["RACER ACADEMY - MONTHLY FEE REPORT"],
       ["Month", period],
-      ["Total active students", students.length],
+      ["Students enrolled during selected month", monthlyReportEligibleStudents.length],
       ["Fee records in selected month", monthlyReportFeeRecords.length],
       ["Submitted / Paid records", monthlyReportSubmittedFees.length],
       ["Paid amount (INR)", monthlyReportPaidAmount],
@@ -2035,8 +2035,14 @@ function downloadFeeExcel(kind: "paid" | "pending" | "dues", scope: "month" | "o
     ...fees.map((fee) => Number(fee.year)).filter((value) => Number.isFinite(value) && value > 0),
     ...Array.from({ length: 9 }, (_, index) => new Date().getFullYear() - 4 + index),
   ])).sort((a, b) => b - a);
+  const monthlyReportEligibleStudents = allStudents.filter((student) =>
+    isStudentFeePeriodVisible(student.admission_date, student.admission_history, monthlyReportYear, monthlyReportMonth)
+  );
+  const monthlyReportEligibleStudentIds = new Set(monthlyReportEligibleStudents.map((student) => Number(student.id)));
   const monthlyReportFeeRecords = fees.filter((fee) =>
-    Number(fee.month) === Number(monthlyReportMonth) && Number(fee.year) === Number(monthlyReportYear)
+    Number(fee.month) === Number(monthlyReportMonth) &&
+    Number(fee.year) === Number(monthlyReportYear) &&
+    monthlyReportEligibleStudentIds.has(Number(fee.student_id))
   );
   const monthlyReportSubmittedFees = monthlyReportFeeRecords.filter((fee) =>
     ["SUBMITTED", "PAID", "PAID ONLINE"].includes(String(fee.status || "").toUpperCase())
@@ -2051,14 +2057,14 @@ function downloadFeeExcel(kind: "paid" | "pending" | "dues", scope: "month" | "o
   const monthlyReportTotalAmount = monthlyReportFeeRecords.reduce((sum, fee) => sum + Number(fee.amount || 0), 0);
   const monthlyReportPaidAmount = monthlyReportFeeRecords.reduce((sum, fee) => sum + getFeeAmounts(fee).paid, 0);
   const monthlyReportDueAmount = monthlyReportFeeRecords.reduce((sum, fee) => sum + getFeeAmounts(fee).dues, 0);
-  const monthlyReportRows = allStudents.flatMap((student) => {
+  const monthlyReportRows = monthlyReportEligibleStudents.flatMap((student) => {
     const studentRecords = monthlyReportFeeRecords.filter((fee) => Number(fee.student_id) === Number(student.id));
     if (studentRecords.length === 0) {
       return [{ key: `student-${student.id}-no-entry`, student, fee: null as Fee | null }];
     }
     return studentRecords.map((fee) => ({ key: `fee-${fee.id}`, student, fee: fee as Fee | null }));
   });
-  const monthlyReportNoEntryCount = allStudents.filter((student) =>
+  const monthlyReportNoEntryCount = monthlyReportEligibleStudents.filter((student) =>
     !monthlyReportFeeRecords.some((fee) => Number(fee.student_id) === Number(student.id))
   ).length;
   const studentsWithPendingFees = new Set(
@@ -2103,7 +2109,7 @@ if (loading) {
               </div>
               <div style={{ fontSize: "14px", fontWeight: 900, marginBottom: "10px", color: "#0c54b8" }}>{getMonthName(Number(monthlyReportMonth))} {monthlyReportYear} · Monthly overview</div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "8px", marginBottom: "12px" }}>
-                <div style={{ padding: "10px", borderRadius: "12px", border: "1px solid #c9e1ff", background: "#eaf4ff" }}><small style={{ display: "block", color: "#476c9c", fontSize: "10px", fontWeight: 800 }}>ALL STUDENTS</small><strong style={{ display: "block", fontSize: "23px", color: "#1557bd" }}>{allStudents.length}</strong><small>{monthlyReportFeeRecords.length} fee records</small></div>
+                <div style={{ padding: "10px", borderRadius: "12px", border: "1px solid #c9e1ff", background: "#eaf4ff" }}><small style={{ display: "block", color: "#476c9c", fontSize: "10px", fontWeight: 800 }}>STUDENTS ENROLLED THIS MONTH</small><strong style={{ display: "block", fontSize: "23px", color: "#1557bd" }}>{monthlyReportEligibleStudents.length}</strong><small>{monthlyReportFeeRecords.length} fee records</small></div>
                 <div style={{ padding: "10px", borderRadius: "12px", border: "1px solid #b9efd6", background: "#e9fff4" }}><small style={{ display: "block", color: "#287454", fontSize: "10px", fontWeight: 800 }}>PAID</small><strong style={{ display: "block", fontSize: "20px", color: "#07834c" }}>₹{monthlyReportPaidAmount.toLocaleString("en-IN")}</strong><small>{monthlyReportSubmittedFees.length} submitted records</small></div>
                 <div style={{ padding: "10px", borderRadius: "12px", border: "1px solid #ffdca8", background: "#fff6e8" }}><small style={{ display: "block", color: "#a75b00", fontSize: "10px", fontWeight: 800 }}>TOTAL DUE</small><strong style={{ display: "block", fontSize: "20px", color: "#d16a00" }}>₹{monthlyReportDueAmount.toLocaleString("en-IN")}</strong><small>{monthlyReportPendingFees.length} pending records</small></div>
                 <div style={{ padding: "10px", borderRadius: "12px", border: "1px solid #d8c8ff", background: "#f3edff" }}><small style={{ display: "block", color: "#7150b2", fontSize: "10px", fontWeight: 800 }}>NO FEE ENTRY</small><strong style={{ display: "block", fontSize: "23px", color: "#7041c7" }}>{monthlyReportNoEntryCount}</strong><small>Students without an entry</small></div>
