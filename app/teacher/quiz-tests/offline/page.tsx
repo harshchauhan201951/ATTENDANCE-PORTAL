@@ -105,7 +105,8 @@ export default function TeacherOfflineTestsPage() {
       scheduled_date: date || today(),
       scheduled_time: "05:00:00",
       access_mode: "any_time",
-      duration_minutes: 0,
+      // quiz_tests enforces a positive duration even for unpublished manual tests.
+      duration_minutes: 1,
       marks_per_question: maximum,
       negative_marks: 0,
       pass_percentage: 0,
