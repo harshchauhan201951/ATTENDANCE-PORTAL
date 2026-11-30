@@ -1054,6 +1054,11 @@ const start =
             >›
             </span>
           </button>
+          <button type="button" onClick={() => router.push("/student/quiz-tests/results?offline=1")} style={styles.quickCard} className="quiz-quick-card">
+            <div style={styles.quickIcon} className="quiz-quick-icon">🧾</div>
+            <div className="quiz-quick-content"><h2 style={styles.quickTitle}>Offline Quiz Tests</h2><p style={styles.quickText}>View offline marks entered by your teacher</p></div>
+            <span style={styles.quickArrow} aria-hidden="true">›</span>
+          </button>
         </section>
 
         {activeLiveQuiz && (
@@ -2894,7 +2899,7 @@ const styles: Record<
   quickGrid: {
     display: "grid",
     gridTemplateColumns:
-      "repeat(3,minmax(0,1fr))",
+      "repeat(4,minmax(0,1fr))",
     gap: "13px",
     marginBottom: "24px",
     minWidth: 0,

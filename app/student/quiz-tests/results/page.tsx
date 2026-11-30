@@ -88,6 +88,16 @@ function normalizeClass(value: unknown): string {
     .replace(/\s+/g, " ");
 }
 
+const OFFLINE_TEST_PREFIX = "[OFFLINE TEST] ";
+
+function isOfflineTestQuiz(quiz: Quiz | null | undefined): boolean {
+  return String(quiz?.title || "").toUpperCase().startsWith(OFFLINE_TEST_PREFIX);
+}
+
+function displayQuizTitle(quiz: Quiz | null | undefined, fallback: string): string {
+  return String(quiz?.title || fallback).replace(/^\[OFFLINE TEST\]\s*/i, "");
+}
+
 function matchesClass(
   quiz: Quiz,
   studentClass: string
@@ -335,6 +345,8 @@ function ResultsContent() {
   const resultIdParam =
     searchParams.get("resultId");
 
+  const offlineOnly = searchParams.get("offline") === "1";
+
   const parsedQuizId =
     Number(quizIdParam);
 
@@ -436,6 +448,7 @@ function ResultsContent() {
     isDetail,
     parsedQuizId,
     parsedResultId,
+    offlineOnly,
   ]);
 
   async function getStudent() {
@@ -859,17 +872,13 @@ function ResultsContent() {
               return hasFinalResultStatus(item);
             });
 
-        setResults(
-          refreshedCombined
-        );
+        setResults(refreshedCombined.filter((item) => !offlineOnly || isOfflineTestQuiz(item.quiz)));
 
         return;
       }
     }
 
-    setResults(
-      combinedBeforeCleanup.filter(hasFinalResultStatus)
-    );
+    setResults(combinedBeforeCleanup.filter((item) => hasFinalResultStatus(item) && (!offlineOnly || isOfflineTestQuiz(item.quiz))));
   }
 
   function hasFinalResultStatus(item: ResultItem): boolean {
@@ -1232,7 +1241,7 @@ function ResultsContent() {
                 </h1>
 
                 <p className="text-xs text-slate-400">
-                  QUIZ RESULTS
+                  {offlineOnly ? "OFFLINE QUIZ RESULTS" : "QUIZ RESULTS"}
                   {studentClass
                     ? ` | CLASS ${studentClass}`
                     : ""}
@@ -1261,11 +1270,11 @@ function ResultsContent() {
               </p>
 
               <h2 className="mt-2 text-3xl font-black sm:text-4xl">
-                My Quiz Results
+                {offlineOnly ? "My Offline Quiz Results" : "My Quiz Results"}
               </h2>
 
               <p className="mt-2 text-sm text-slate-400">
-                Results of all quizzes you have completed.
+                {offlineOnly ? "Your offline quiz marks and results." : "Results of all quizzes you have completed."}
               </p>
 
               {studentName && (
@@ -1286,23 +1295,22 @@ function ResultsContent() {
                 </div>
 
                 <h3 className="mt-5 text-xl font-black">
-                  No Quiz Results Yet
+                  {offlineOnly ? "No Offline Quiz Results Yet" : "No Quiz Results Yet"}
                 </h3>
 
                 <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-slate-400">
-                  Your marks will appear here automatically
-                  after you complete and submit a quiz.
+                  {offlineOnly ? "Your teacher’s saved offline test marks will appear here." : "Your marks will appear here automatically after you complete and submit a quiz."}
                 </p>
 
                 <button
                   onClick={() =>
                     router.push(
-                      "/student/quiz-tests/available"
+                      offlineOnly ? "/student/quiz-tests" : "/student/quiz-tests/available"
                     )
                   }
                   className="mt-6 rounded-xl bg-indigo-600 px-6 py-3 font-black hover:bg-indigo-500"
                 >
-                  VIEW AVAILABLE QUIZZES
+                  {offlineOnly ? "BACK TO QUIZ TESTS" : "VIEW AVAILABLE QUIZZES"}
                 </button>
 
               </div>
@@ -1340,12 +1348,11 @@ function ResultsContent() {
 
                             <div className="min-w-0">
                               <p className="text-[10px] font-black tracking-[0.2em] text-slate-500">
-                                COMPLETED QUIZ
+                                {isOfflineTestQuiz(item.quiz) ? "OFFLINE QUIZ TEST" : "COMPLETED QUIZ"}
                               </p>
 
                               <h3 className="quiz-result-title mt-2 text-xl font-black">
-                                {item.quiz?.title ||
-                                  `Quiz #${item.quiz_id}`}
+                                {displayQuizTitle(item.quiz, `Quiz #${item.quiz_id}`)}
                               </h3>
 
                               {item.quiz?.subject && (
@@ -1564,11 +1571,11 @@ function ResultsContent() {
           >
 
             <p className="text-xs font-black tracking-[0.25em] text-slate-400">
-              QUIZ RESULT
+              {isOfflineTestQuiz(quiz) ? "OFFLINE QUIZ TEST RESULT" : "QUIZ RESULT"}
             </p>
 
             <h2 className="quiz-detail-title mt-3 text-3xl font-black">
-              {quiz.title}
+              {displayQuizTitle(quiz, quiz.title)}
             </h2>
 
             {quiz.subject && (

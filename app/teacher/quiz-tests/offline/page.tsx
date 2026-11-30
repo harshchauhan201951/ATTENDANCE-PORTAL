@@ -2,13 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import jsPDF from "jspdf";
+import * as XLSX from "xlsx";
 import { supabase } from "../../../../lib/supabase";
+import { downloadPdfFile } from "../../../../lib/download-pdf";
 
 type Student = { id: number; student_name: string | null; student_username: string | null; class_name: string | null; is_active: boolean | null };
 type OfflineTest = { id: number; title: string; description: string | null; class_name: string | null; target_classes: string[] | null; scheduled_date: string | null; created_at: string | null; created_by: number | null };
 type Result = { id: number; student_id: number; total_marks: number | null; obtained_marks: number | null; percentage: number | null; submitted_at: string | null };
 
 const PREFIX = "[OFFLINE TEST] ";
+const cleanFilePart = (value: string) => value.replace(/[^a-z0-9]+/gi, "_").replace(/^_+|_+$/g, "") || "Student";
 const today = () => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -146,6 +150,131 @@ export default function TeacherOfflineTestsPage() {
   const resultAverage = results.length ? results.reduce((sum, result) => sum + Number(result.obtained_marks || 0), 0) / results.length : 0;
   const selectedTest = tests.find((test) => test.id === selectedTestId);
   const selectedMaximum = results[0]?.total_marks || Number(selectedTest?.description?.match(/total marks\s+([\d.]+)/i)?.[1] || selectedTest?.description) || 0;
+  const sortedResultStudents = useMemo(() => [...resultStudents].sort((a, b) => String(a.class_name || "").localeCompare(String(b.class_name || ""), undefined, { numeric: true }) || String(a.student_name || "").localeCompare(String(b.student_name || ""))), [resultStudents]);
+
+  function studentExportRow(student: Student) {
+    const result = resultMap.get(student.id);
+    return {
+      "Student Name": student.student_name || "Unnamed student",
+      "Class": student.class_name || "—",
+      "Student UID": student.student_username || `SDUID-${student.id}`,
+      "Student Record ID": student.id,
+      "Test": selectedTest?.title.slice(PREFIX.length) || "Offline Quiz Test",
+      "Test Date": selectedTest?.scheduled_date || "",
+      "Total Marks": result?.total_marks ?? selectedMaximum,
+      "Obtained Marks": result?.obtained_marks ?? "",
+      "Percentage": result?.percentage == null ? "" : `${Number(result.percentage).toFixed(2)}%`,
+    };
+  }
+
+  function downloadStudentExcel(student: Student) {
+    if (!selectedTestId || !resultMap.has(student.id)) return;
+    const sheet = XLSX.utils.json_to_sheet([studentExportRow(student)]);
+    sheet["!cols"] = [{ wch: 25 }, { wch: 12 }, { wch: 20 }, { wch: 18 }, { wch: 24 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 14 }];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, sheet, "Student Result");
+    const uid = cleanFilePart(student.student_username || `SDUID-${student.id}`);
+    XLSX.writeFile(workbook, `RACER_ACADEMY_${cleanFilePart(selectedTest?.title || "OfflineQuiz")}_${uid}_RESULT.xlsx`);
+  }
+
+  function downloadStudentPdf(student: Student) {
+    if (!selectedTestId || !resultMap.has(student.id)) return;
+    const record = studentExportRow(student);
+    const pdf = new jsPDF({ unit: "mm", format: "a4" });
+    pdf.setFillColor(8, 92, 106);
+    pdf.rect(0, 0, 210, 38, "F");
+    pdf.setTextColor(255, 255, 255);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(18);
+    pdf.text("RACER ACADEMY", 15, 17);
+    pdf.setFontSize(10);
+    pdf.text("OFFLINE QUIZ TEST · INDIVIDUAL RESULT", 15, 28);
+    pdf.setTextColor(25, 45, 65);
+    pdf.setFontSize(13);
+    pdf.text(String(record["Test"]), 15, 54);
+    pdf.setFontSize(10);
+    const details: [string, string][] = [
+      ["Student", String(record["Student Name"])], ["Class", String(record.Class)],
+      ["Student UID", String(record["Student UID"])], ["Student record ID", String(record["Student Record ID"])],
+      ["Test date", String(record["Test Date"] || "—")], ["Total marks", String(record["Total Marks"])],
+      ["Obtained marks", String(record["Obtained Marks"])], ["Percentage", String(record.Percentage || "—")],
+    ];
+    let y = 72;
+    for (const [label, value] of details) {
+      pdf.setFont("helvetica", "bold");
+      pdf.text(`${label}:`, 17, y);
+      pdf.setFont("helvetica", "normal");
+      pdf.text(value, 68, y);
+      y += 12;
+    }
+    const uid = cleanFilePart(student.student_username || `SDUID-${student.id}`);
+    downloadPdfFile(pdf, `RACER_ACADEMY_${cleanFilePart(selectedTest?.title || "OfflineQuiz")}_${uid}_RESULT.pdf`);
+  }
+
+  function downloadOverallExcel() {
+    if (!selectedTestId) return;
+    const sheet = XLSX.utils.json_to_sheet(sortedResultStudents.map(studentExportRow));
+    sheet["!cols"] = [{ wch: 25 }, { wch: 12 }, { wch: 20 }, { wch: 18 }, { wch: 24 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 14 }];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, sheet, "All Student Results");
+    XLSX.writeFile(workbook, `RACER_ACADEMY_${cleanFilePart(selectedTest?.title || "OfflineQuiz")}_OVERALL.xlsx`);
+  }
+
+  function downloadOverallPdf() {
+    if (!selectedTestId || !results.length) return;
+    const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    let y = 42;
+    const header = (continued = false) => {
+      pdf.setFillColor(8, 92, 106);
+      pdf.rect(0, 0, pageWidth, continued ? 25 : 35, "F");
+      pdf.setTextColor(255, 255, 255);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(continued ? 11 : 16);
+      pdf.text(continued ? "RACER ACADEMY · OFFLINE QUIZ TEST (CONTINUED)" : "RACER ACADEMY · OFFLINE QUIZ TEST RESULTS", 14, 15);
+      if (!continued) {
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(9);
+        pdf.text(`${selectedTest?.title.slice(PREFIX.length)} · ${selectedTest?.scheduled_date || ""} · ${sortedResultStudents.length} students`, 14, 26);
+      }
+      y = continued ? 33 : 43;
+      pdf.setFillColor(232, 241, 248);
+      pdf.rect(12, y - 5, pageWidth - 24, 9, "F");
+      pdf.setTextColor(30, 55, 78);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(8);
+      pdf.text("#", 15, y);
+      pdf.text("STUDENT NAME", 24, y);
+      pdf.text("CLASS", 100, y);
+      pdf.text("STUDENT UID", 125, y);
+      pdf.text("TOTAL", 190, y, { align: "right" });
+      pdf.text("OBTAINED", 220, y, { align: "right" });
+      pdf.text("PERCENT", 255, y, { align: "right" });
+      y += 8;
+    };
+    header();
+    sortedResultStudents.forEach((student, index) => {
+      if (y > pageHeight - 18) {
+        pdf.addPage();
+        header(true);
+      }
+      const result = resultMap.get(student.id);
+      pdf.setFont("helvetica", index % 2 ? "normal" : "bold");
+      pdf.setFontSize(8);
+      pdf.setTextColor(35, 50, 68);
+      pdf.text(String(index + 1), 15, y);
+      pdf.text(String(student.student_name || "Unnamed student").slice(0, 38), 24, y);
+      pdf.text(String(student.class_name || "—").slice(0, 12), 100, y);
+      pdf.text(String(student.student_username || `SDUID-${student.id}`).slice(0, 25), 125, y);
+      pdf.text(String(result?.total_marks ?? selectedMaximum), 190, y, { align: "right" });
+      pdf.text(String(result?.obtained_marks ?? "—"), 220, y, { align: "right" });
+      pdf.text(result?.percentage == null ? "—" : `${Number(result.percentage).toFixed(1)}%`, 255, y, { align: "right" });
+      y += 7;
+    });
+    const name = cleanFilePart(selectedTest?.title || "OfflineQuiz");
+    downloadPdfFile(pdf, `RACER_ACADEMY_${name}_OVERALL.pdf`);
+  }
 
   return (
     <main className="min-h-screen bg-[#f5f7fc] text-slate-900">
@@ -190,7 +319,39 @@ export default function TeacherOfflineTestsPage() {
               {loading ? <p className="py-5 text-sm text-slate-400">Loading saved tests…</p> : tests.length ? <div className="max-h-72 space-y-2 overflow-auto">{tests.map((test) => <button key={test.id} onClick={() => void showTest(test)} className={`w-full rounded-xl border p-3 text-left transition ${selectedTestId === test.id ? "border-cyan-300 bg-cyan-50" : "border-slate-200 hover:border-cyan-200 hover:bg-slate-50"}`}><span className="block truncate text-sm font-bold text-slate-800">{test.title.slice(PREFIX.length)}</span><span className="mt-1 flex justify-between gap-2 text-[10px] font-semibold text-slate-500"><span>{test.target_classes?.join(", ") || test.class_name || "All classes"}</span><span>{test.scheduled_date || ""}</span></span></button>)}</div> : <p className="rounded-xl bg-slate-50 px-3 py-5 text-center text-xs text-slate-500">No offline tests saved yet.</p>}
             </section>
 
-            {selectedTestId ? <section className="rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm sm:p-5"><div className="flex items-start justify-between gap-2"><div><p className="text-[10px] font-black uppercase tracking-wider text-indigo-600">Class result</p><h2 className="mt-1 font-black">{selectedTest?.title.slice(PREFIX.length)}</h2><p className="text-xs text-slate-500">{selectedTest?.target_classes?.join(", ") || selectedTest?.class_name || "All classes"} · {results.length} marked</p></div><span className="rounded-xl bg-indigo-50 px-3 py-2 text-right"><span className="block text-[9px] font-bold uppercase text-indigo-600">Average</span><span className="text-lg font-black text-indigo-800">{resultAverage.toFixed(2)}</span></span></div><div className="mt-4 overflow-hidden rounded-xl border border-slate-200"><div className="grid grid-cols-[minmax(0,1fr)_auto] bg-slate-50 px-3 py-2 text-[10px] font-black uppercase text-slate-500"><span>Student name</span><span>Marks</span></div>{resultStudents.length ? <div className="max-h-72 divide-y divide-slate-100 overflow-auto">{resultStudents.sort((a, b) => (resultMap.get(b.id)?.obtained_marks || 0) - (resultMap.get(a.id)?.obtained_marks || 0)).map((student) => { const result = resultMap.get(student.id)!; return <div key={student.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-2"><span className="truncate text-sm font-bold text-slate-800">{student.student_name || student.student_username || "Student"}</span><span className="text-sm font-black tabular-nums text-indigo-700">{Number(result.obtained_marks || 0)}<span className="font-medium text-slate-400"> / {result.total_marks || selectedMaximum}</span></span></div>; })}</div> : <p className="p-4 text-center text-xs text-slate-500">No marks have been saved for this test.</p>}</div><p className="mt-2 text-[10px] text-slate-400">Average is calculated from saved students’ obtained marks.</p></section> : null}
+            {selectedTestId ? (
+              <section className="rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-wider text-indigo-600">Class result</p>
+                    <h2 className="mt-1 font-black">{selectedTest?.title.slice(PREFIX.length)}</h2>
+                    <p className="text-xs text-slate-500">{selectedTest?.target_classes?.join(", ") || selectedTest?.class_name || "All classes"} · {results.length} marked</p>
+                  </div>
+                  <span className="rounded-xl bg-indigo-50 px-3 py-2 text-right"><span className="block text-[9px] font-bold uppercase text-indigo-600">Average</span><span className="text-lg font-black text-indigo-800">{resultAverage.toFixed(2)} / {selectedMaximum}</span></span>
+                </div>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button type="button" onClick={downloadOverallPdf} disabled={!results.length} className="rounded-lg bg-indigo-700 px-3 py-2 text-xs font-black text-white disabled:opacity-50">Overall PDF</button>
+                  <button type="button" onClick={downloadOverallExcel} disabled={!results.length} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-black text-white disabled:opacity-50">Overall Excel</button>
+                </div>
+                <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
+                  <div className="min-w-[680px]">
+                    <div className="grid grid-cols-[minmax(180px,1.4fr)_90px_minmax(130px,1fr)_100px_110px_130px] gap-2 bg-slate-50 px-3 py-2 text-[9px] font-black uppercase text-slate-500"><span>Student name</span><span>Class</span><span>Student UID</span><span className="text-right">Total</span><span className="text-right">Obtained</span><span className="text-right">Downloads</span></div>
+                    {sortedResultStudents.length ? <div className="divide-y divide-slate-100">{sortedResultStudents.map((student) => {
+                      const result = resultMap.get(student.id)!;
+                      return <div key={student.id} className="grid grid-cols-[minmax(180px,1.4fr)_90px_minmax(130px,1fr)_100px_110px_130px] items-center gap-2 px-3 py-2">
+                        <span className="truncate text-sm font-bold text-slate-800">{student.student_name || "Student"}</span>
+                        <span className="text-xs font-semibold text-slate-500">{student.class_name || "—"}</span>
+                        <span className="truncate text-xs font-semibold text-slate-500">{student.student_username || `SDUID-${student.id}`}</span>
+                        <span className="text-right text-sm tabular-nums text-slate-600">{result.total_marks ?? selectedMaximum}</span>
+                        <span className="text-right text-sm font-black tabular-nums text-indigo-700">{result.obtained_marks ?? "—"}</span>
+                        <span className="flex justify-end gap-1"><button type="button" onClick={() => downloadStudentPdf(student)} className="rounded-md border border-indigo-200 px-2 py-1 text-[10px] font-bold text-indigo-700">PDF</button><button type="button" onClick={() => downloadStudentExcel(student)} className="rounded-md border border-emerald-200 px-2 py-1 text-[10px] font-bold text-emerald-700">Excel</button></span>
+                      </div>;
+                    })}</div> : <p className="p-4 text-center text-xs text-slate-500">No marks have been saved for this test.</p>}
+                  </div>
+                </div>
+                <p className="mt-2 text-[10px] text-slate-400">Use each student’s separate buttons or download the overall class report.</p>
+              </section>
+            ) : null}
           </aside>
         </div>
 
