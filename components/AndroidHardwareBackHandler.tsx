@@ -24,10 +24,9 @@ export default function AndroidHardwareBackHandler() {
 
     let disposed = false;
     let removeListener: (() => Promise<void>) | undefined;
-    void App.addListener("backButton", () => {
+    void App.addListener("backButton", ({ canGoBack }) => {
       const currentPath = pathnameRef.current || window.location.pathname;
       const role = currentPath.startsWith("/teacher") ? "teacher" : currentPath.startsWith("/student") ? "student" : null;
-      if (!role) return;
 
       const openDialog = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
       if (openDialog) {
@@ -35,23 +34,29 @@ export default function AndroidHardwareBackHandler() {
         return;
       }
 
-      const dashboardPath = role === "teacher" ? "/teacher/dashboard" : "/student/dashboard";
-      const history = routeHistoryRef.current;
-      // Drop the current route before navigating so the pathname effect does not
-      // immediately add it back to our in-app history.
-      if (history.at(-1) === currentPath) history.pop();
-      const previousPath = history.at(-1);
-      if (previousPath?.startsWith(`/${role}/`) || previousPath === `/${role}`) {
-        router.replace(previousPath);
+      if (!role) {
+        if (canGoBack) router.back();
         return;
       }
 
-      // A deep link has no in-app history. Return it to the role dashboard;
-      // on the dashboard, consume Back and leave Android Home/Recents to the OS.
+      const dashboardPath = role === "teacher" ? "/teacher/dashboard" : "/student/dashboard";
+      const history = routeHistoryRef.current;
+      const previousPath = history.length > 1 ? history[history.length - 2] : undefined;
+      const previousIsInRole = previousPath?.startsWith(`/${role}/`) || previousPath === `/${role}`;
+      if (previousIsInRole) {
+        // Use the WebView's real route history so Android Back and in-app
+        // navigation stay in sync.
+        history.pop();
+        if (canGoBack) router.back();
+        else router.replace(previousPath);
+        return;
+      }
+
+      // WebView has no route to return to (for example, a deep link). Keep the
+      // signed-in user inside their portal; Home and Recents remain OS controls.
       if (currentPath !== dashboardPath && currentPath !== `/${role}`) {
+        history.length = 0;
         router.replace(dashboardPath);
-      } else {
-        history.push(currentPath);
       }
     }).then((listener) => {
       if (disposed) void listener.remove();
