@@ -5626,6 +5626,12 @@ export default function HomePage() {
         @media(max-width:700px){.login-field{min-height:52px!important;padding:0 12px!important;border-radius:14px!important}.login-field-icon{width:27px!important;height:27px!important;flex-basis:27px!important;border-radius:9px!important;font-size:14px!important}.student-id-prefix{padding:6px 7px!important;font-size:10px!important}.login-field-control{font-size:14px!important}.login-field .password-toggle{width:42px!important;height:42px!important;flex-basis:42px!important;border-radius:12px!important}}
         @media(prefers-reduced-motion:reduce){.login-field{transition:none!important}}
 
+        .login-logo-icon{position:relative!important;display:flex!important;flex:0 0 48px!important;width:48px!important;height:48px!important;overflow:hidden!important;box-sizing:border-box!important;padding:0!important}
+        .login-logo-icon img{display:block!important;width:100%!important;height:100%!important;flex:none!important;object-fit:contain!important;border-radius:inherit!important}
+        .mobile-welcome-art{display:grid!important;place-items:center!important;overflow:hidden!important;box-sizing:border-box!important;padding:clamp(3px,.7vw,8px)!important;perspective:none!important;transform-style:flat!important}
+        .mobile-welcome-art img{position:relative!important;z-index:1!important;display:block!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;object-fit:contain!important;border-radius:22px!important;transform:none!important;filter:none!important}
+        .mobile-welcome-art:before,.mobile-welcome-art:after{display:none!important}
+
 `}</style>
     </>
   );
