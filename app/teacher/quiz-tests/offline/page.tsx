@@ -29,6 +29,7 @@ export default function TeacherOfflineTestsPage() {
   const [selectedTestId, setSelectedTestId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deletingTestId, setDeletingTestId] = useState<number | null>(null);
   const [message, setMessage] = useState("");
 
   const loadWorkspace = useCallback(async () => {
@@ -77,6 +78,39 @@ export default function TeacherOfflineTestsPage() {
       return;
     }
     setResults((data || []) as Result[]);
+  }
+
+  async function deleteOfflineTest(test: OfflineTest) {
+    const testName = test.title.slice(PREFIX.length);
+    if (!window.confirm(`Delete ${testName}? Its saved marks and result records for all students will also be deleted.`)) return;
+    const teacherId = Number(localStorage.getItem("attendance_teacher_id") || localStorage.getItem("teacherId") || localStorage.getItem("teacher_id"));
+    if (!Number.isFinite(teacherId) || teacherId <= 0) {
+      setMessage("Teacher account ID was not found. Please sign in again.");
+      return;
+    }
+
+    setDeletingTestId(test.id);
+    setMessage("");
+    try {
+      const response = await fetch("/api/teacher/offline-tests/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ teacherId, quizId: test.id }),
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.success) throw new Error(payload.error || "Unable to delete the offline test.");
+
+      setTests((current) => current.filter((item) => item.id !== test.id));
+      if (selectedTestId === test.id) {
+        setSelectedTestId(null);
+        setResults([]);
+      }
+      setMessage(`Deleted ${testName} and its ${Number(payload.deletedResults || 0)} saved student result(s).`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to delete the offline test.");
+    } finally {
+      setDeletingTestId(null);
+    }
   }
 
   async function saveTest() {
@@ -317,7 +351,7 @@ export default function TeacherOfflineTestsPage() {
           <aside className="space-y-5">
             <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
               <div className="mb-3"><h2 className="font-black">Saved offline tests</h2><p className="text-xs text-slate-500">Open a class test to see student marks and average.</p></div>
-              {loading ? <p className="py-5 text-sm text-slate-400">Loading saved tests…</p> : tests.length ? <div className="max-h-72 space-y-2 overflow-auto">{tests.map((test) => <button key={test.id} onClick={() => void showTest(test)} className={`w-full rounded-xl border p-3 text-left transition ${selectedTestId === test.id ? "border-cyan-300 bg-cyan-50" : "border-slate-200 hover:border-cyan-200 hover:bg-slate-50"}`}><span className="block truncate text-sm font-bold text-slate-800">{test.title.slice(PREFIX.length)}</span><span className="mt-1 flex justify-between gap-2 text-[10px] font-semibold text-slate-500"><span>{test.target_classes?.join(", ") || test.class_name || "All classes"}</span><span>{test.scheduled_date || ""}</span></span></button>)}</div> : <p className="rounded-xl bg-slate-50 px-3 py-5 text-center text-xs text-slate-500">No offline tests saved yet.</p>}
+              {loading ? <p className="py-5 text-sm text-slate-400">Loading saved tests…</p> : tests.length ? <div className="max-h-96 space-y-2 overflow-auto">{tests.map((test) => <div key={test.id} className={`flex items-center gap-2 rounded-xl border p-2 transition ${selectedTestId === test.id ? "border-cyan-300 bg-cyan-50" : "border-slate-200 hover:border-cyan-200"}`}><button type="button" onClick={() => void showTest(test)} className="min-w-0 flex-1 rounded-lg p-1 text-left"><span className="block truncate text-sm font-bold text-slate-800">{test.title.slice(PREFIX.length)}</span><span className="mt-1 flex justify-between gap-2 text-[10px] font-semibold text-slate-500"><span className="truncate">{test.target_classes?.join(", ") || test.class_name || "All classes"}</span><span className="shrink-0">{test.scheduled_date || ""}</span></span></button><button type="button" onClick={() => void deleteOfflineTest(test)} disabled={deletingTestId === test.id} aria-label={`Delete ${test.title.slice(PREFIX.length)}`} className="shrink-0 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-black text-red-700 transition hover:bg-red-50 disabled:cursor-wait disabled:opacity-50">{deletingTestId === test.id ? "Deleting…" : "Delete"}</button></div>)}</div> : <p className="rounded-xl bg-slate-50 px-3 py-5 text-center text-xs text-slate-500">No offline tests saved yet.</p>}
             </section>
 
             {selectedTestId ? (
@@ -356,7 +390,7 @@ export default function TeacherOfflineTestsPage() {
           </aside>
         </div>
 
-        {message ? <div role="status" className={`mt-5 rounded-xl border px-4 py-3 text-sm font-semibold ${message.startsWith("Saved ") ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-900"}`}>{message}</div> : null}
+        {message ? <div role="status" className={`mt-5 rounded-xl border px-4 py-3 text-sm font-semibold ${message.startsWith("Saved ") || message.startsWith("Deleted ") ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-900"}`}>{message}</div> : null}
       </div>
     </main>
   );
