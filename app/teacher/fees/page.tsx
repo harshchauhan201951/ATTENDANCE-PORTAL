@@ -9,6 +9,7 @@ import { buildFeeReceiptPdf } from "../../../lib/fee-receipt-pdf";
 import { isStudentFeePeriodVisible } from "../../../lib/admission-date";
 import { getFeeAmounts } from "../../../lib/fee-amounts";
 import { getMonthlyFeeRate, getStudentClassLabel } from "../../../lib/fee-rates";
+import { getAdmissionFeeCycle, isAdmissionFeeVisible } from "../../../lib/admission-fee-cycle";
 
 type Student = {
   id: number;
@@ -261,41 +262,6 @@ function createDateOnly(
   );
 }
 
-function getDaysInMonth(
-  year: number,
-  monthIndex: number
-): number {
-  return new Date(
-    year,
-    monthIndex + 1,
-    0
-  ).getDate();
-}
-
-function getMonthlyAnniversary(
-  admissionDate: Date,
-  year: number,
-  monthIndex: number
-): Date {
-  const daysInMonth =
-    getDaysInMonth(
-      year,
-      monthIndex
-    );
-
-  const billingDay =
-    Math.min(
-      admissionDate.getDate(),
-      daysInMonth
-    );
-
-  return createDateOnly(
-    year,
-    monthIndex,
-    billingDay
-  );
-}
-
 /*
  * ============================================================
  * CORRECT FEE CYCLE
@@ -304,17 +270,17 @@ function getMonthlyAnniversary(
  * Admission: 10 August 2026
  *
  * August cycle:
- * Trigger  = 08 September
+ * Visible  = 27 August (five days before completion)
  * Complete = 10 September
  * Fee      = August 2026
  *
  * September cycle:
- * Trigger  = 08 October
+ * Visible  = 25 September (five days before completion)
  * Complete = 10 October
  * Fee      = September 2026
  *
  * October cycle:
- * Trigger  = 08 November
+ * Visible  = 26 October (five days before completion)
  * Complete = 10 November
  * Fee      = October 2026
  *
@@ -333,103 +299,7 @@ function getFeeCycleForToday(
   dueDate: Date;
   triggerDate: Date;
 } {
-  const admissionYear =
-    admissionDate.getFullYear();
-
-  const admissionMonth =
-    admissionDate.getMonth();
-
-  const todayOnly =
-    createDateOnly(
-      today.getFullYear(),
-      today.getMonth(),
-      today.getDate()
-    );
-
-  /*
-   * First cycle starts in admission month.
-   */
-  let cycleYear =
-    admissionYear;
-
-  let cycleMonth =
-    admissionMonth;
-
-  while (true) {
-    /*
-     * Completion is one month after
-     * the cycle month.
-     */
-    let dueYear =
-      cycleYear;
-
-    let dueMonth =
-      cycleMonth + 1;
-
-    if (dueMonth > 11) {
-      dueMonth = 0;
-      dueYear += 1;
-    }
-
-    const dueDate =
-      getMonthlyAnniversary(
-        admissionDate,
-        dueYear,
-        dueMonth
-      );
-
-    const triggerDate =
-      createDateOnly(
-        dueDate.getFullYear(),
-        dueDate.getMonth(),
-        dueDate.getDate() - 2
-      );
-
-    /*
-     * If today's date is before or equal
-     * to this cycle's trigger date,
-     * this is the active cycle.
-     */
-    if (
-      todayOnly <= triggerDate
-    ) {
-      return {
-        feeMonth:
-          cycleMonth + 1,
-
-        feeYear:
-          cycleYear,
-
-        dueDate,
-
-        triggerDate,
-      };
-    }
-
-    /*
-     * Otherwise move to next cycle.
-     */
-    cycleMonth += 1;
-
-    if (cycleMonth > 11) {
-      cycleMonth = 0;
-      cycleYear += 1;
-    }
-  }
-}
-
-function isSameCalendarDate(
-  first: Date,
-  second: Date
-): boolean {
-  return (
-    first.getFullYear() ===
-      second.getFullYear() &&
-    first.getMonth() ===
-      second.getMonth() &&
-    first.getDate() ===
-      second.getDate()
-  );
+  return getAdmissionFeeCycle(admissionDate, today, 5);
 }
 
 function shouldGenerateAutomaticFeeToday(
@@ -464,10 +334,7 @@ function shouldGenerateAutomaticFeeToday(
       todayOnly
     );
 
-  return isSameCalendarDate(
-    todayOnly,
-    cycle.triggerDate
-  );
+  return isAdmissionFeeVisible(admissionDate, todayOnly, cycle);
 }
 
 function getAutomaticFeeCycle(
@@ -760,6 +627,10 @@ export default function TeacherFeesPage() {
         continue;
       }
 
+      if (!isStudentFeePeriodVisible(admissionDateString, student.admission_history, cycle.feeYear, cycle.feeMonth)) {
+        continue;
+      }
+
       const currentKey =
         getAutomaticFeeKey(
           Number(student.id),
@@ -957,11 +828,11 @@ export default function TeacherFeesPage() {
         const student = studentById.get(Number(fee.student_id));
         if (!student) return;
         const expectedAmount = getFeeAmount(student, Number(fee.year), Number(fee.month));
-        if (Number(fee.amount) === expectedAmount) return;
+        if (Number(fee.amount) === expectedAmount && Number(fee.dues_amount ?? 0) === expectedAmount) return;
 
         const { error } = await supabase
           .from("fees")
-          .update({ amount: expectedAmount })
+      .update({ amount: expectedAmount, dues_amount: expectedAmount })
           .eq("id", fee.id)
           .eq("status", "PENDING");
         if (error) console.error("Automatic fee amount update error:", error);
@@ -973,6 +844,7 @@ export default function TeacherFeesPage() {
       month: number;
       year: number;
       amount: number;
+      dues_amount: number;
       status: string;
       payment_date: null;
       transaction_id: null;
@@ -994,9 +866,7 @@ export default function TeacherFeesPage() {
         continue;
       }
 
-      /*
-       * Generate only on exact trigger date.
-       */
+      /* Generate from five days before the monthly completion through that day. */
       if (
         !shouldGenerateAutomaticFeeToday(
           admissionDateString,
@@ -1016,8 +886,7 @@ export default function TeacherFeesPage() {
         continue;
       }
 
-      // The revised class-wise rates begin with October 2026 fees.
-      if (cycle.feeYear < 2026 || (cycle.feeYear === 2026 && cycle.feeMonth < 10)) {
+      if (!isStudentFeePeriodVisible(admissionDateString, student.admission_history, cycle.feeYear, cycle.feeMonth)) {
         continue;
       }
 
@@ -1069,6 +938,7 @@ export default function TeacherFeesPage() {
         continue;
       }
 
+      const monthlyAmount = getFeeAmount(student, cycle.feeYear, cycle.feeMonth);
       inserts.push({
         student_id:
           Number(student.id),
@@ -1079,12 +949,9 @@ export default function TeacherFeesPage() {
         year:
           cycle.feeYear,
 
-        amount:
-          getFeeAmount(
-            student,
-            cycle.feeYear,
-            cycle.feeMonth
-          ),
+        amount: monthlyAmount,
+
+        dues_amount: monthlyAmount,
 
         status:
           "PENDING",

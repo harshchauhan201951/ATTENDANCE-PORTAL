@@ -268,6 +268,37 @@ function CreateTimetableContent() {
         });
       }
 
+      const replaceWholeWeek = sixDayWeeklyPattern || applyToEveryDay;
+      let previousRows: Array<{
+        id: number;
+        class_names: string[] | null;
+        day_of_week: string;
+        subject: string | null;
+        is_holiday: boolean;
+      }> = [];
+      if (!editId) {
+        const { data, error: previousError } = await supabase
+          .from("timetables")
+          .select("id,class_names,day_of_week,subject,is_holiday")
+          .eq("teacher_id", teacherId)
+          .in("day_of_week", payloads.map((item) => item.day_of_week));
+        if (previousError) {
+          console.error("Previous timetable lookup failed:", previousError);
+          alert(`Unable to replace the previous timetable.\n\n${previousError.message}`);
+          return;
+        }
+
+        const selectedClassKeys = new Set(classesToSave.map((name) => name.trim().toLowerCase()));
+        previousRows = (data || []).filter((row) => {
+          const overlapsSelectedClass = (row.class_names || []).some((name) => selectedClassKeys.has(String(name).trim().toLowerCase()));
+          if (!overlapsSelectedClass) return false;
+          // A full-week apply replaces the selected classes' complete weekly schedule.
+          // A single-day save replaces only the same subject (or holiday) entry.
+          if (replaceWholeWeek || isHoliday) return true;
+          return Boolean(row.is_holiday) === isHoliday && String(row.subject || "").trim().toLowerCase() === String(isHoliday ? "" : subject).trim().toLowerCase();
+        });
+      }
+
       let error = null;
 
       if (editId) {
@@ -290,6 +321,19 @@ function CreateTimetableContent() {
 
         alert(`Unable to save timetable.\n\n${error.message}`);
         return;
+      }
+
+      let replacementFailed = false;
+      for (const row of previousRows) {
+        const selectedClassKeys = new Set(classesToSave.map((name) => name.trim().toLowerCase()));
+        const remainingClasses = (row.class_names || []).filter((name) => !selectedClassKeys.has(String(name).trim().toLowerCase()));
+        const result = remainingClasses.length
+          ? await supabase.from("timetables").update({ class_names: remainingClasses }).eq("id", row.id)
+          : await supabase.from("timetables").delete().eq("id", row.id);
+        if (result.error) {
+          replacementFailed = true;
+          console.error("Previous timetable replacement failed:", result.error);
+        }
       }
 
       try {
@@ -322,7 +366,9 @@ function CreateTimetableContent() {
       }
 
       alert(
-        isHoliday
+        replacementFailed
+          ? "The new timetable was saved, but some previous entries could not be replaced. Please refresh and check the timetable."
+          : isHoliday
           ? "Holiday timetable saved successfully."
           : sixDayWeeklyPattern
             ? `Timetable saved for six days. ${weeklyHolidayDay} is set as a holiday.`
@@ -416,7 +462,7 @@ function CreateTimetableContent() {
                   />
                   <span>
                     <span className="block text-sm font-bold text-indigo-950">Apply for all 7 days</span>
-                    <span className="mt-1 block text-xs leading-5 text-slate-600">Use the same subject and time Monday through Sunday.</span>
+                    <span className="mt-1 block text-xs leading-5 text-slate-600">Use the same subject and time Monday through Sunday; replace the previous weekly timetable for the selected classes.</span>
                   </span>
                 </label>
                 <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition sm:p-4 ${weeklyPattern === "six" ? "border-indigo-500 bg-white shadow-sm" : "border-slate-200 bg-white/70 hover:border-indigo-200"}`}>
@@ -430,7 +476,7 @@ function CreateTimetableContent() {
                   />
                   <span>
                     <span className="block text-sm font-bold text-indigo-950">Apply for 6 days + 1 holiday</span>
-                    <span className="mt-1 block text-xs leading-5 text-slate-600">Choose the weekly holiday; the same class time goes to the other six days.</span>
+                    <span className="mt-1 block text-xs leading-5 text-slate-600">Choose the weekly holiday; the other six days replace the selected classes' previous weekly schedule.</span>
                   </span>
                 </label>
               </div>
@@ -562,7 +608,7 @@ function CreateTimetableContent() {
               />
               <span>
                 <span className="block text-sm font-bold text-indigo-950">Apply same time to all 7 days</span>
-                <span className="mt-1 block text-xs leading-5 text-indigo-800">Save this subject, time and selected classes for Monday through Sunday.</span>
+                <span className="mt-1 block text-xs leading-5 text-indigo-800">Save this subject and time Monday through Sunday, replacing the selected classes' previous weekly timetable.</span>
               </span>
             </label>
           )}

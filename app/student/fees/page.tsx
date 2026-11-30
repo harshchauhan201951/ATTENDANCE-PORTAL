@@ -6,6 +6,8 @@ import { downloadPdfFile } from "../../../lib/download-pdf";
 import { buildFeeReceiptPdf } from "../../../lib/fee-receipt-pdf";
 import { getFeeAmounts } from "../../../lib/fee-amounts";
 import StudentExportOptions from "../_components/student-export-options";
+import { getMonthlyFeeRate, getStudentClassLabel } from "../../../lib/fee-rates";
+import { getAdmissionFeeCycle, isAdmissionFeeVisible } from "../../../lib/admission-fee-cycle";
 
 type Student = {
   id: number;
@@ -53,60 +55,12 @@ const months = [
   "December",
 ];
 
-function normalizeText(value: unknown): string {
-  return String(value ?? "")
-    .trim()
-    .toLowerCase();
-}
-
 function getStudentClass(student: Student): string {
-  const possibleKeys = [
-    "student_class",
-    "class",
-    "class_name",
-    "grade",
-    "standard",
-    "student_grade",
-  ];
-
-  for (const key of possibleKeys) {
-    const value = student[key];
-
-    if (
-      value !== undefined &&
-      value !== null &&
-      String(value).trim() !== ""
-    ) {
-      return String(value).trim();
-    }
-  }
-
-  return "";
+  return getStudentClassLabel(student);
 }
 
-function isClassNineOrTen(student: Student): boolean {
-  const studentClass = normalizeText(
-    getStudentClass(student)
-  );
-
-  return (
-    studentClass === "9" ||
-    studentClass === "9th" ||
-    studentClass === "class 9" ||
-    studentClass === "class 9th" ||
-    studentClass === "ninth" ||
-    studentClass === "10" ||
-    studentClass === "10th" ||
-    studentClass === "class 10" ||
-    studentClass === "class 10th" ||
-    studentClass === "tenth"
-  );
-}
-
-function getFeeAmount(student: Student): number {
-  return isClassNineOrTen(student)
-    ? 300
-    : 200;
+function getFeeAmount(student: Student, year: number, month: number): number {
+  return getMonthlyFeeRate(getStudentClassLabel(student), year, month);
 }
 
 function getAdmissionDate(student: Student): string {
@@ -197,35 +151,17 @@ function parseLocalDate(value: string): Date | null {
   );
 }
 
-function getBillingDay(
-  admissionDate: Date,
-  year: number,
-  monthIndex: number
-): number {
-  const daysInMonth =
-    new Date(
-      year,
-      monthIndex + 1,
-      0
-    ).getDate();
-
-  return Math.min(
-    admissionDate.getDate(),
-    daysInMonth
-  );
-}
-
-function isFeeAvailableAutomatically(
+function getAvailableAutomaticFeeCycle(
   admissionDateString: string,
   now: Date
-): boolean {
+): ReturnType<typeof getAdmissionFeeCycle> | null {
   const admissionDate =
     parseLocalDate(
       admissionDateString
     );
 
   if (!admissionDate) {
-    return false;
+    return null;
   }
 
   const todayOnly =
@@ -235,77 +171,8 @@ function isFeeAvailableAutomatically(
       now.getDate()
     );
 
-  const admissionYear =
-    admissionDate.getFullYear();
-
-  const admissionMonth =
-    admissionDate.getMonth();
-
-  const currentYear =
-    todayOnly.getFullYear();
-
-  const currentMonth =
-    todayOnly.getMonth();
-
-  if (
-    currentYear < admissionYear ||
-    (currentYear ===
-      admissionYear &&
-      currentMonth <
-        admissionMonth)
-  ) {
-    return false;
-  }
-
-  const billingDay =
-    getBillingDay(
-      admissionDate,
-      currentYear,
-      currentMonth
-    );
-
-  const dueDate =
-    new Date(
-      currentYear,
-      currentMonth,
-      billingDay
-    );
-
-  if (
-    currentYear ===
-      admissionYear &&
-    currentMonth ===
-      admissionMonth
-  ) {
-    const firstReflectionDate =
-      new Date(
-        admissionYear,
-        admissionMonth,
-        admissionDate.getDate() -
-          2
-      );
-
-    return (
-      todayOnly >=
-        firstReflectionDate &&
-      todayOnly <=
-        admissionDate
-    );
-  }
-
-  const reflectionDate =
-    new Date(
-      dueDate.getFullYear(),
-      dueDate.getMonth(),
-      dueDate.getDate() - 2
-    );
-
-  return (
-    todayOnly >=
-      reflectionDate &&
-    todayOnly <=
-      dueDate
-  );
+  const cycle = getAdmissionFeeCycle(admissionDate, todayOnly, 5);
+  return isAdmissionFeeVisible(admissionDate, todayOnly, cycle) ? cycle : null;
 }
 
 
@@ -479,7 +346,7 @@ function FeesReferenceVip({
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
                 {[
                   ['Payment Mode', latestFee.payment_mode || '—'],
-                  ['Dues', formatAmount(Number(latestFee.dues_amount ?? 0))],
+                  ['Dues', formatAmount(getFeeAmounts(latestFee).dues)],
                   ['Payment Date', latestFee.payment_date || '—'],
                   ['Transaction ID', latestFee.transaction_id || '—'],
                   ['Remarks', latestFee.remarks || '—'],
@@ -619,20 +486,10 @@ export default function StudentFeesPage() {
      * Student side checks ONLY its own
      * admission date.
      */
-    if (
-      !isFeeAvailableAutomatically(
-        admissionDate,
-        now
-      )
-    ) {
+    const cycle = getAvailableAutomaticFeeCycle(admissionDate, now);
+    if (!cycle) {
       return;
     }
-
-    const currentMonth =
-      now.getMonth() + 1;
-
-    const currentYear =
-      now.getFullYear();
 
     const alreadyExists =
       existingFees.some(
@@ -646,17 +503,18 @@ export default function StudentFeesPage() {
           Number(
             fee.month
           ) ===
-            currentMonth &&
+            cycle.feeMonth &&
           Number(
             fee.year
           ) ===
-            currentYear
+            cycle.feeYear
       );
 
     if (alreadyExists) {
       return;
     }
 
+    const amount = getFeeAmount(student, cycle.feeYear, cycle.feeMonth);
     const {
       error: insertError,
     } = await supabase
@@ -668,15 +526,16 @@ export default function StudentFeesPage() {
           ),
 
         month:
-          currentMonth,
+          cycle.feeMonth,
 
         year:
-          currentYear,
+          cycle.feeYear,
 
         amount:
-          getFeeAmount(
-            student
-          ),
+          amount,
+
+        dues_amount:
+          amount,
 
         status:
           "PENDING",
@@ -1354,7 +1213,7 @@ export default function StudentFeesPage() {
               title="Student Fee History"
               fileName="RACER_ACADEMY_STUDENT_FEE_HISTORY"
               headers={["Month", "Year", "Amount (INR)", "Dues (INR)", "Status", "Payment Date", "Payment Mode", "Transaction ID", "Remarks"]}
-              rows={fees.map((fee) => [months[fee.month] || `Month ${fee.month}`, fee.year, Number(fee.amount || 0), Number(fee.dues_amount ?? 0), String(fee.status || "—"), fee.payment_date || "—", fee.payment_mode || "—", fee.transaction_id || "—", fee.remarks || "—"])}
+              rows={fees.map((fee) => [months[fee.month] || `Month ${fee.month}`, fee.year, Number(fee.amount || 0), getFeeAmounts(fee).dues, String(fee.status || "—"), fee.payment_date || "—", fee.payment_mode || "—", fee.transaction_id || "—", fee.remarks || "—"])}
             />
           </div>
 
@@ -1690,7 +1549,7 @@ export default function StudentFeesPage() {
                                     "en-IN"
                                   )}
                                 </strong>
-                                <small style={{ display: "block", marginTop: 3, color: "#7185a0", fontSize: 10 }}>Dues: ₹{Number(fee.dues_amount ?? 0).toLocaleString("en-IN")}</small>
+                                <small style={{ display: "block", marginTop: 3, color: "#7185a0", fontSize: 10 }}>Dues: ₹{getFeeAmounts(fee).dues.toLocaleString("en-IN")}</small>
                               </td>
 
                               <td
@@ -1969,7 +1828,7 @@ export default function StudentFeesPage() {
                               ).toLocaleString(
                                 "en-IN"
                               )}
-                              <small style={{ display: "block", marginTop: 3, fontSize: 9, color: "#7185a0" }}>Dues: ₹{Number(fee.dues_amount ?? 0).toLocaleString("en-IN")}</small>
+                              <small style={{ display: "block", marginTop: 3, fontSize: 9, color: "#7185a0" }}>Dues: ₹{getFeeAmounts(fee).dues.toLocaleString("en-IN")}</small>
                             </div>
                           </div>
 
