@@ -27,6 +27,7 @@ export default function TeacherOfflineTestsPage() {
   const [marksByStudent, setMarksByStudent] = useState<Record<number, string>>({});
   const [results, setResults] = useState<Result[]>([]);
   const [selectedTestId, setSelectedTestId] = useState<number | null>(null);
+  const [editingTestId, setEditingTestId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deletingTestId, setDeletingTestId] = useState<number | null>(null);
@@ -75,9 +76,36 @@ export default function TeacherOfflineTestsPage() {
     if (error) {
       setMessage(`Could not load marks: ${error.message}`);
       setResults([]);
+      return [] as Result[];
+    }
+    const loadedResults = (data || []) as Result[];
+    setResults(loadedResults);
+    return loadedResults;
+  }
+
+  async function editOfflineTest(test: OfflineTest) {
+    const teacherId = Number(localStorage.getItem("attendance_teacher_id") || localStorage.getItem("teacherId") || localStorage.getItem("teacher_id"));
+    if (teacherId !== 1 && Number(test.created_by) !== teacherId) {
+      setMessage("You can only edit offline tests you created.");
       return;
     }
-    setResults((data || []) as Result[]);
+    const loadedResults = await showTest(test);
+    const savedMarks = Object.fromEntries(loadedResults.map((result) => [result.student_id, String(result.obtained_marks ?? "")]));
+    const savedTotal = loadedResults[0]?.total_marks ?? Number(test.description?.match(/total marks\s+([\d.]+)/i)?.[1] || "");
+    setMarksByStudent(savedMarks);
+    setTotalMarks(savedTotal ? String(savedTotal) : "");
+    setDate(test.scheduled_date || today());
+    setEditingTestId(test.id);
+    setMessage(`Editing ${test.title.slice(PREFIX.length)}. Changes will update the saved test.`);
+    window.setTimeout(() => document.getElementById("offline-test-entry")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+  }
+
+  function cancelEdit() {
+    setEditingTestId(null);
+    setMarksByStudent({});
+    setTotalMarks("");
+    setDate(today());
+    setMessage("");
   }
 
   async function deleteOfflineTest(test: OfflineTest) {
@@ -105,6 +133,10 @@ export default function TeacherOfflineTestsPage() {
         setSelectedTestId(null);
         setResults([]);
       }
+      if (editingTestId === test.id) {
+        setEditingTestId(null);
+        setMarksByStudent({});
+      }
       setMessage(`Deleted ${testName} and its ${Number(payload.deletedResults || 0)} saved student result(s).`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to delete the offline test.");
@@ -115,7 +147,8 @@ export default function TeacherOfflineTestsPage() {
 
   async function saveTest() {
     setMessage("");
-    const cleanTitle = nextTestTitle;
+    const existingTest = tests.find((test) => test.id === editingTestId);
+    const cleanTitle = existingTest?.title.slice(PREFIX.length) || nextTestTitle;
     const maximum = totalMarks.trim() === "" ? 100 : Number(totalMarks);
     const teacherId = Number(localStorage.getItem("attendance_teacher_id") || localStorage.getItem("teacherId") || localStorage.getItem("teacher_id"));
     if (!Number.isFinite(teacherId) || teacherId <= 0) return setMessage("Teacher account ID was not found. Please sign in again.");
@@ -129,7 +162,7 @@ export default function TeacherOfflineTestsPage() {
     setSaving(true);
     const targetClasses = Array.from(new Set(rows.map(({ student }) => String(student.class_name || "").trim().toUpperCase()).filter(Boolean)));
     const normalizedClass = targetClasses[0] || null;
-    const { data: quiz, error: quizError } = await supabase.from("quiz_tests").insert({
+    const quizValues = {
       title: `${PREFIX}${cleanTitle}`,
       description: `Offline class test · total marks ${maximum}`,
       class_name: normalizedClass,
@@ -146,11 +179,24 @@ export default function TeacherOfflineTestsPage() {
       pass_percentage: 0,
       is_published: false,
       created_by: teacherId,
-    }).select("id").single();
-    if (quizError || !quiz) {
-      setMessage(quizError?.message || "Could not create the offline test.");
-      setSaving(false);
-      return;
+    };
+    let quizId = editingTestId;
+    if (editingTestId) {
+      const { data: updatedQuiz, error: updateError } = await supabase.from("quiz_tests").update(quizValues).eq("id", editingTestId).select("id").maybeSingle();
+      if (updateError || !updatedQuiz) {
+        setMessage(updateError?.message || "Could not update the saved offline test.");
+        setSaving(false);
+        return;
+      }
+      quizId = Number(updatedQuiz.id);
+    } else {
+      const { data: newQuiz, error: quizError } = await supabase.from("quiz_tests").insert(quizValues).select("id").single();
+      if (quizError || !newQuiz) {
+        setMessage(quizError?.message || "Could not create the offline test.");
+        setSaving(false);
+        return;
+      }
+      quizId = Number(newQuiz.id);
     }
 
     const outcomes = await Promise.all(rows.map(async ({ student, marks }) => {
@@ -158,7 +204,7 @@ export default function TeacherOfflineTestsPage() {
         const response = await fetch("/api/quiz-tests/assignment-marks", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ teacherId, quizId: quiz.id, studentId: student.id, obtainedMarks: Number(marks), totalMarks: maximum }),
+          body: JSON.stringify({ teacherId, quizId, studentId: student.id, obtainedMarks: Number(marks), totalMarks: maximum }),
         });
         const payload = await response.json();
         return { student, ok: response.ok && payload.success, error: payload.error as string | undefined };
@@ -172,11 +218,12 @@ export default function TeacherOfflineTestsPage() {
       setMessage(`Saved ${outcomes.length - failed.length} of ${outcomes.length}. ${failed[0].student.student_name || "A student"}: ${failed[0].error || "save failed"}. Open this test below to review saved marks.`);
     } else {
       setMarksByStudent({});
-      setMessage(`Saved ${cleanTitle} for ${rows.length} students. Class average: ${average.toFixed(2)} / ${maximum}.`);
+      setEditingTestId(null);
+      setMessage(`${editingTestId ? "Updated" : "Saved"} ${cleanTitle} for ${rows.length} students. Class average: ${average.toFixed(2)} / ${maximum}.`);
     }
     await loadWorkspace();
-    const created = { id: quiz.id, title: `${PREFIX}${cleanTitle}`, description: `Offline class test · total marks ${maximum}`, class_name: normalizedClass, target_classes: targetClasses, scheduled_date: date || today(), created_at: new Date().toISOString(), created_by: teacherId };
-    await showTest(created);
+    const updated = { id: quizId, title: `${PREFIX}${cleanTitle}`, description: `Offline class test · total marks ${maximum}`, class_name: normalizedClass, target_classes: targetClasses, scheduled_date: date || today(), created_at: existingTest?.created_at || new Date().toISOString(), created_by: existingTest?.created_by || teacherId };
+    await showTest(updated);
   }
 
   const resultStudentIds = results.map((result) => result.student_id);
@@ -325,10 +372,10 @@ export default function TeacherOfflineTestsPage() {
         </header>
 
         <div className="grid gap-5">
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-            <div className="mb-5 flex items-center justify-between"><div><h2 className="text-lg font-black">Enter class marks</h2><p className="text-xs text-slate-500">Every active student in the selected class is listed.</p></div><span className="rounded-full bg-cyan-50 px-3 py-1 text-[10px] font-black text-cyan-700">NEW TEST</span></div>
+          <section id="offline-test-entry" className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <div className="mb-5 flex items-center justify-between"><div><h2 className="text-lg font-black">{editingTestId ? "Edit saved test marks" : "Enter class marks"}</h2><p className="text-xs text-slate-500">Every active student in the selected class is listed.</p></div><span className={`rounded-full px-3 py-1 text-[10px] font-black ${editingTestId ? "bg-amber-50 text-amber-700" : "bg-cyan-50 text-cyan-700"}`}>{editingTestId ? "EDITING SAVED TEST" : "NEW TEST"}</span></div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="text-xs font-bold text-slate-600">Test name<div className="mt-1.5 flex h-11 items-center rounded-xl border border-cyan-200 bg-cyan-50 px-3 text-sm font-black text-cyan-800">{nextTestTitle}<span className="ml-2 text-[10px] font-semibold text-cyan-700">Auto numbered</span></div></div>
+              <div className="text-xs font-bold text-slate-600">Test name<div className="mt-1.5 flex h-11 items-center rounded-xl border border-cyan-200 bg-cyan-50 px-3 text-sm font-black text-cyan-800">{editingTestId ? tests.find((test) => test.id === editingTestId)?.title.slice(PREFIX.length) : nextTestTitle}<span className="ml-2 text-[10px] font-semibold text-cyan-700">{editingTestId ? "Saved test" : "Auto numbered"}</span></div></div>
               <label className="text-xs font-bold text-slate-600">Test date<input type="date" value={date} onChange={(event) => setDate(event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-medium outline-none focus:border-cyan-400" /></label>
               <label className="text-xs font-bold text-slate-600">Total marks <span className="font-medium text-slate-400">(optional)</span><input type="number" min="0.01" step="0.01" value={totalMarks} onChange={(event) => setTotalMarks(event.target.value)} placeholder="Leave blank for 100" className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-medium outline-none focus:border-cyan-400" /></label>
             </div>
@@ -344,14 +391,14 @@ export default function TeacherOfflineTestsPage() {
                 <div className="divide-y divide-slate-100">{rows.map((row, index) => <div key={row.student.id} className="grid grid-cols-[42px_minmax(220px,1.6fr)_minmax(95px,.7fr)_minmax(135px,1fr)_minmax(115px,.75fr)_minmax(145px,1fr)] items-center gap-2 px-3 py-2"><span className="text-xs font-bold text-slate-400">{index + 1}</span><span className="truncate text-sm font-bold text-slate-800">{row.student.student_name || "Unnamed student"}</span><span className="truncate rounded-md bg-slate-100 px-1.5 py-1 text-center text-[10px] font-bold text-slate-600">{row.student.class_name || "—"}</span><span className="truncate text-xs font-semibold text-slate-500">{row.student.student_username || `SDUID-${row.student.id}`}</span><span className="text-right text-sm font-bold tabular-nums text-slate-600">{Number(totalMarks) || 100}</span><input aria-label={`Obtained marks for ${row.student.student_name || "student"}`} type="number" min="0" max={Number(totalMarks) || 100} step="0.01" placeholder="Marks" value={row.marks} onChange={(event) => setMarksByStudent((current) => ({ ...current, [row.student.id]: event.target.value }))} className="h-9 w-full rounded-lg border border-slate-200 px-2 text-right text-sm font-black tabular-nums outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100" /></div>)}</div>
               </div>
               <div className="mt-4 space-y-2 sm:hidden">{rows.map((row, index) => <article key={row.student.id} className="rounded-xl border border-slate-200 bg-white p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-black text-slate-800">{index + 1}. {row.student.student_name || "Unnamed student"}</p><p className="mt-1 truncate text-[10px] font-semibold text-slate-500">Class {row.student.class_name || "—"} · UID {row.student.student_username || `SDUID-${row.student.id}`}</p></div><label className="w-24 shrink-0 text-right text-[9px] font-bold uppercase text-slate-500">Obtained / {Number(totalMarks) || 100}<input aria-label={`Obtained marks for ${row.student.student_name || "student"}`} type="number" min="0" max={Number(totalMarks) || 100} step="0.01" placeholder="Marks" value={row.marks} onChange={(event) => setMarksByStudent((current) => ({ ...current, [row.student.id]: event.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-2 text-right text-sm font-black tabular-nums outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100" /></label></div></article>)}</div>
-              <div className="mt-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><p className="text-[11px] text-slate-500">Enter <strong>0</strong> for absent students so the class average includes everyone.</p><button onClick={saveTest} disabled={saving || loading || rows.length === 0} className="min-h-11 rounded-xl bg-cyan-700 px-5 py-3 text-sm font-black text-white shadow-md shadow-cyan-100 transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:opacity-50">{saving ? "Saving student marks…" : "Save test and all marks"}</button></div>
+              <div className="mt-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><p className="text-[11px] text-slate-500">Enter <strong>0</strong> for absent students so the class average includes everyone.</p><div className="flex flex-wrap gap-2"><button onClick={saveTest} disabled={saving || loading || rows.length === 0} className="min-h-11 rounded-xl bg-cyan-700 px-5 py-3 text-sm font-black text-white shadow-md shadow-cyan-100 transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:opacity-50">{saving ? "Saving student marks…" : editingTestId ? "Update saved test" : "Save test and all marks"}</button>{editingTestId ? <button type="button" onClick={cancelEdit} disabled={saving} className="min-h-11 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600">Cancel edit</button> : null}</div></div>
             </> : <div className="mt-5 rounded-xl border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-500">{loading ? "Loading all students…" : "No active students are available in your roster."}</div>}
           </section>
 
           <aside className="space-y-5">
             <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
               <div className="mb-3"><h2 className="font-black">Saved offline tests</h2><p className="text-xs text-slate-500">Open a class test to see student marks and average.</p></div>
-              {loading ? <p className="py-5 text-sm text-slate-400">Loading saved tests…</p> : tests.length ? <div className="max-h-96 space-y-2 overflow-auto">{tests.map((test) => <div key={test.id} className={`flex items-center gap-2 rounded-xl border p-2 transition ${selectedTestId === test.id ? "border-cyan-300 bg-cyan-50" : "border-slate-200 hover:border-cyan-200"}`}><button type="button" onClick={() => void showTest(test)} className="min-w-0 flex-1 rounded-lg p-1 text-left"><span className="block truncate text-sm font-bold text-slate-800">{test.title.slice(PREFIX.length)}</span><span className="mt-1 flex justify-between gap-2 text-[10px] font-semibold text-slate-500"><span className="truncate">{test.target_classes?.join(", ") || test.class_name || "All classes"}</span><span className="shrink-0">{test.scheduled_date || ""}</span></span></button><button type="button" onClick={() => void deleteOfflineTest(test)} disabled={deletingTestId === test.id} aria-label={`Delete ${test.title.slice(PREFIX.length)}`} className="shrink-0 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-black text-red-700 transition hover:bg-red-50 disabled:cursor-wait disabled:opacity-50">{deletingTestId === test.id ? "Deleting…" : "Delete"}</button></div>)}</div> : <p className="rounded-xl bg-slate-50 px-3 py-5 text-center text-xs text-slate-500">No offline tests saved yet.</p>}
+              {loading ? <p className="py-5 text-sm text-slate-400">Loading saved tests…</p> : tests.length ? <div className="max-h-96 space-y-2 overflow-auto">{tests.map((test) => <div key={test.id} className={`flex items-center gap-2 rounded-xl border p-2 transition ${selectedTestId === test.id ? "border-cyan-300 bg-cyan-50" : "border-slate-200 hover:border-cyan-200"}`}><button type="button" onClick={() => void showTest(test)} className="min-w-0 flex-1 rounded-lg p-1 text-left"><span className="block truncate text-sm font-bold text-slate-800">{test.title.slice(PREFIX.length)}</span><span className="mt-1 flex justify-between gap-2 text-[10px] font-semibold text-slate-500"><span className="truncate">#{test.id} · {test.target_classes?.join(", ") || test.class_name || "All classes"}</span><span className="shrink-0">{test.scheduled_date || ""}</span></span></button><button type="button" onClick={() => void editOfflineTest(test)} disabled={saving || deletingTestId === test.id} aria-label={`Edit ${test.title.slice(PREFIX.length)}`} className="shrink-0 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-black text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-wait disabled:opacity-50">Edit</button><button type="button" onClick={() => void deleteOfflineTest(test)} disabled={deletingTestId === test.id || saving} aria-label={`Delete ${test.title.slice(PREFIX.length)}`} className="shrink-0 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-black text-red-700 transition hover:bg-red-50 disabled:cursor-wait disabled:opacity-50">{deletingTestId === test.id ? "Deleting…" : "Delete"}</button></div>)}</div> : <p className="rounded-xl bg-slate-50 px-3 py-5 text-center text-xs text-slate-500">No offline tests saved yet.</p>}
             </section>
 
             {selectedTestId ? (
