@@ -8,6 +8,7 @@ import TeacherNotificationsBell from "../../components/TeacherNotificationsBell"
 import StudentBirthdayWish from "../../../components/StudentBirthdayWish";
 import FestivalCelebrationSlides from "../../../components/FestivalCelebrationSlides";
 import { getTeacherBirthday } from "../../../lib/teacher-birthdays";
+import { getTeacherIdFromStorage, getTeacherProfileImageUrl } from "../../../lib/teacher-profile-image";
 import "../../teacher-dashboard-vip.css";
 import "../../teacher-dashboard-refresh.css";
 
@@ -172,12 +173,17 @@ export default function TeacherDashboard() {
     }
     const birthday = getTeacherBirthday(savedTeacherName, storedTeacherName, storedTeacherUsername, localStorage.getItem("teacherUsername"), localStorage.getItem("teacher_username"));
     setTeacherDateOfBirth(birthday?.dateOfBirth ?? null);
-    setProfileImage(localStorage.getItem("teacherProfileImage"));
+    const refreshProfileImage = () => setProfileImage(getTeacherProfileImageUrl(getTeacherIdFromStorage()));
+    refreshProfileImage();
+    window.addEventListener("teacher-profile-image-updated", refreshProfileImage);
     setTodayLabel(new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short" }).format(new Date()));
     setGreeting(vipGreeting());
 
     const timer = window.setInterval(() => setWatchTime(currentTimeLabel()), 60000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("teacher-profile-image-updated", refreshProfileImage);
+    };
   }, []);
 
   // RACER_ASSIGNED_TOTAL_STUDENTS_PATCH

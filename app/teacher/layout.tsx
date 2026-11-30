@@ -9,6 +9,7 @@ import "../racer-teacher-desktop.css";
 import TeacherModuleHeaderCleaner from "../components/TeacherModuleHeaderCleaner";
 import TeacherNotificationsBell from "../components/TeacherNotificationsBell";
 import usePortalBack from "../../components/usePortalBack";
+import { getTeacherIdFromStorage, getTeacherProfileImageUrl } from "../../lib/teacher-profile-image";
 const items = [
   { href: "/teacher/dashboard", label: "Home", icon: "\u2302" },
   { href: "/teacher/attendance", label: "Attendance", icon: "\u25A6" },
@@ -71,11 +72,17 @@ export default function TeacherLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
     const savedName = localStorage.getItem("teacherName") || localStorage.getItem("teacher_name") || localStorage.getItem("teacherUsername") || localStorage.getItem("teacher_username") || "Teacher";
     const firstName = savedName.trim().split(/\s+/)[0] || "Teacher";
-    setHeaderName(firstName); setProfileImage(localStorage.getItem("teacherProfileImage"));
+    setHeaderName(firstName);
+    const refreshProfileImage = () => setProfileImage(getTeacherProfileImageUrl(getTeacherIdFromStorage()));
+    refreshProfileImage();
+    window.addEventListener("teacher-profile-image-updated", refreshProfileImage);
     const updateHeaderTime = () => setHeaderTime(new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }));
     updateHeaderTime();
     const timer = setInterval(updateHeaderTime, 1000);
-return () => clearInterval(timer);
+return () => {
+  clearInterval(timer);
+  window.removeEventListener("teacher-profile-image-updated", refreshProfileImage);
+};
   }, []);
   const pathname = usePathname();
   const isDashboard = pathname === "/teacher/dashboard";

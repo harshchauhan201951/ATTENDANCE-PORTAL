@@ -8,6 +8,12 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { getTeacherBirthday } from "../../../lib/teacher-birthdays";
+import {
+  getTeacherProfileImageUrl,
+  notifyTeacherProfileImageUpdated,
+  uploadTeacherProfileImage,
+  removeTeacherProfileImage,
+} from "../../../lib/teacher-profile-image";
 
 type TeacherData = {
   id?: number | string;
@@ -215,6 +221,34 @@ export default function TeacherProfilePage() {
         setProfileImage(savedImage);
       }
 
+      if (id) {
+        const cloudImageUrl = getTeacherProfileImageUrl(id);
+        if (cloudImageUrl && !savedImage?.startsWith("data:image/")) {
+          setProfileImage(cloudImageUrl);
+        }
+
+        // Move an existing device-only image to shared storage on first visit.
+        if (savedImage?.startsWith("data:image/")) {
+          void (async () => {
+            try {
+              const imageBlob = await (await fetch(savedImage)).blob();
+              const extension = imageBlob.type.split("/")[1] || "jpg";
+              const sharedUrl = await uploadTeacherProfileImage(
+                id,
+                new File([imageBlob], `teacher-profile.${extension}`, { type: imageBlob.type }),
+              );
+              if (sharedUrl) {
+                setProfileImage(sharedUrl);
+                localStorage.removeItem("teacherProfileImage");
+                notifyTeacherProfileImageUpdated();
+              }
+            } catch {
+              // Keep the current device copy if migration cannot complete.
+            }
+          })();
+        }
+      }
+
       const savedNotifications =
         localStorage.getItem(
           "teacherNotifications"
@@ -324,7 +358,7 @@ export default function TeacherProfilePage() {
     }
   };
 
-  const handleImageChange = (
+  const handleImageChange = async (
     event: ChangeEvent<HTMLInputElement>
   ) => {
     const file = event.target.files?.[0];
@@ -345,57 +379,36 @@ export default function TeacherProfilePage() {
       return;
     }
 
-    const reader = new FileReader();
-
-    reader.onload = () => {
-      if (
-        typeof reader.result === "string"
-      ) {
-        try {
-          setProfileImage(reader.result);
-
-          localStorage.setItem(
-            "teacherProfileImage",
-            reader.result
-          );
-
-          setProfileSaved(true);
-
-          window.setTimeout(() => {
-            setProfileSaved(false);
-          }, 2500);
-        } catch {
-          alert(
-            "Unable to save the profile picture. The image may be too large for browser storage."
-          );
-        }
-      }
-    };
-
-    reader.onerror = () => {
-      alert("Unable to read the selected image.");
-    };
-
-    reader.readAsDataURL(file);
-
     event.target.value = "";
+    if (!teacherId) {
+      alert("Teacher account ID nahi mila. Please sign in again.");
+      return;
+    }
+
+    try {
+      const imageUrl = await uploadTeacherProfileImage(teacherId, file);
+      if (!imageUrl) throw new Error("Profile image URL nahi mili.");
+      setProfileImage(imageUrl);
+      localStorage.removeItem("teacherProfileImage");
+      notifyTeacherProfileImageUpdated();
+      showSavedMessage();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Image upload nahi ho saki.";
+      alert(`Profile photo save nahi hui: ${message}`);
+    }
   };
 
-  const removeImage = () => {
+  const removeImage = async () => {
     setProfileImage(null);
 
     try {
-      localStorage.removeItem(
-        "teacherProfileImage"
-      );
-
-      setProfileSaved(true);
-
-      window.setTimeout(() => {
-        setProfileSaved(false);
-      }, 2500);
-    } catch {
-      // Ignore storage errors.
+      localStorage.removeItem("teacherProfileImage");
+      if (teacherId) await removeTeacherProfileImage(teacherId);
+      notifyTeacherProfileImageUpdated();
+      showSavedMessage();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Photo remove nahi ho saki.";
+      alert(`Profile photo remove nahi hui: ${message}`);
     }
   };
 
