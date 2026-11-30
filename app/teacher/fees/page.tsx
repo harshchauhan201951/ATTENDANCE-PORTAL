@@ -102,6 +102,31 @@ function getAdmissionDate(student: Student): string {
   return "";
 }
 
+function getOriginalAdmissionDate(student: Student): string {
+  const initialEntry = Array.isArray(student.admission_history)
+    ? student.admission_history.find((entry) => /initial\s+admission/i.test(String(entry?.type || "")) && entry.date)
+    : null;
+  return initialEntry?.date || getAdmissionDate(student);
+}
+
+function getFeeDueDateForMonth(admissionDateValue: string, feeYear: number, feeMonth: number): Date | null {
+  const admissionDate = parseLocalDate(admissionDateValue);
+  if (!admissionDate || !Number.isInteger(feeYear) || !Number.isInteger(feeMonth) || feeMonth < 1 || feeMonth > 12) {
+    return null;
+  }
+
+  const dueMonthIndex = feeMonth % 12;
+  const dueYear = feeYear + (feeMonth === 12 ? 1 : 0);
+  const lastDayOfDueMonth = new Date(dueYear, dueMonthIndex + 1, 0).getDate();
+  return new Date(dueYear, dueMonthIndex, Math.min(admissionDate.getDate(), lastDayOfDueMonth));
+}
+
+function formatFeeDisplayDate(date: Date | null): string {
+  return date
+    ? date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+    : "—";
+}
+
 function parseLocalDate(
   value: string
 ): Date | null {
@@ -2219,10 +2244,13 @@ if (loading) {
                 const amountValue = Number(fee.amount || 0);
                 const dueValue = Number(fee.dues_amount ?? (normalizedStatus === "PENDING" ? amountValue : 0));
                 const paidValue = Math.max(0, amountValue - dueValue);
+                const student = allStudents.find((item) => item.id === fee.student_id);
+                const admissionDate = student ? getOriginalAdmissionDate(student) : "";
+                const feeDate = getFeeDueDateForMonth(admissionDate, Number(fee.year), Number(fee.month));
                 return (
                   <div className="racer-vip-fee-grid" key={fee.id}>
                     <span>{(safeFeePage - 1) * feePageSize + index + 1}</span>
-                    <span className="fee-student"><strong>{getStudentName(fee.student_id)}</strong><small>{getStudentUsername(fee.student_id)} - {getMonthName(fee.month)} {fee.year}</small></span>
+                    <span className="fee-student"><strong><span>{getStudentName(fee.student_id)}</span><em>Admission: {formatFeeDisplayDate(parseLocalDate(admissionDate))}</em></strong><small>{getStudentUsername(fee.student_id)} - {getMonthName(fee.month)} {fee.year}</small><small className="fee-due-date">Fee date: {formatFeeDisplayDate(feeDate)}</small></span>
                     <span>{getStudentClass(allStudents.find((student) => student.id === fee.student_id) || ({} as Student)) || "-"}</span>
                     <span>Rs. {amountValue.toLocaleString("en-IN")}</span>
                     <span className="money paid">Rs. {paidValue.toLocaleString("en-IN")}</span>

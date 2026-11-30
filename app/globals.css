@@ -9235,6 +9235,10 @@ main[data-racer-vip-module="homework"] .homeworkList .deleteButton { border-radi
   line-height: 1;
   white-space: nowrap;
 }
+.racer-vip-fee-grid .fee-student strong { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.racer-vip-fee-grid .fee-student strong > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.racer-vip-fee-grid .fee-student strong em { flex: none; color: #617994; font-size: 6.5px; font-style: normal; font-weight: 800; white-space: nowrap; }
+.racer-vip-fee-grid .fee-student .fee-due-date { color: #3d5e83; font-weight: 800; }
 
 /* Bring the timetable's own heading closer to the fixed teacher app header on mobile. */
 @media (max-width: 640px) {

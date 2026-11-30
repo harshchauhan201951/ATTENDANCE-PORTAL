@@ -822,6 +822,33 @@ header:has(.racer-vip-brand-subtitle) {
 
 /* Compact fee cards: keep Class, Fee, Paid and Dues aligned in one row. */
 @media (max-width: 560px) {
+  .racer-vip-fees-page .racer-vip-fee-grid .fee-student strong {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 4px !important;
+  }
+  .racer-vip-fees-page .racer-vip-fee-grid .fee-student strong > span {
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  .racer-vip-fees-page .racer-vip-fee-grid .fee-student strong em {
+    flex: none !important;
+    color: #617994 !important;
+    font-size: 7px !important;
+    font-style: normal !important;
+    font-weight: 800 !important;
+    white-space: nowrap !important;
+  }
+  .racer-vip-fees-page .racer-vip-fee-grid .fee-student .fee-due-date {
+    margin-top: 2px !important;
+    color: #3d5e83 !important;
+    font-weight: 800 !important;
+  }
+}
+
+@media (max-width: 560px) {
   .racer-vip-fees-page .racer-vip-fee-grid:not(.header) {
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
     grid-template-rows: auto auto auto !important;
