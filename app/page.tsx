@@ -3489,19 +3489,20 @@ export default function HomePage() {
           min-height: 56px;
           margin-top: 14px;
           padding: 9px 13px;
-          border: 1px solid rgba(235, 190, 83, 0.42);
+          border: 1px solid #315fc8 !important;
           border-radius: 15px;
-          background: linear-gradient(115deg, rgba(255, 231, 166, 0.12), rgba(207, 151, 39, 0.08));
-          color: inherit;
+          background: linear-gradient(115deg, #3479e8 0%, #5864df 54%, #7650cf 100%) !important;
+          color: #fff !important;
           text-decoration: none;
           box-sizing: border-box;
+          box-shadow: 0 10px 24px rgba(67, 91, 199, 0.2) !important;
           transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
         }
 
         .main-app-download:hover {
           transform: translateY(-1px);
-          border-color: rgba(235, 190, 83, 0.76);
-          background: linear-gradient(115deg, rgba(255, 231, 166, 0.2), rgba(207, 151, 39, 0.14));
+          border-color: #244fae !important;
+          background: linear-gradient(115deg, #286bdb 0%, #4d57d0 54%, #6843c0 100%) !important;
         }
 
         .main-app-download:focus-visible {
@@ -3516,8 +3517,8 @@ export default function HomePage() {
           flex: 0 0 34px;
           place-items: center;
           border-radius: 11px;
-          background: linear-gradient(135deg, #f2d17a, #d49b2e);
-          color: #253657;
+          background: linear-gradient(135deg, #ffe28d, #f1bb43) !important;
+          color: #18315f !important;
           font-size: 20px;
           font-weight: 900;
         }
@@ -3529,19 +3530,19 @@ export default function HomePage() {
         }
 
         .main-app-download-copy strong {
-          color: #fff4d5;
+          color: #fff !important;
           font-size: 12px;
           font-weight: 850;
         }
 
         .main-app-download-copy small {
-          color: #c6d3e7;
+          color: #eef3ff !important;
           font-size: 9px;
         }
 
         .main-app-download-arrow {
-          color: #f2d17a;
-          font-size: 16px;
+          color: #fff !important;
+          font-size: 18px;
           font-weight: 900;
         }
 
