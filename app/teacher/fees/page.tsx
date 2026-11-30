@@ -9,7 +9,6 @@ import { buildFeeReceiptPdf } from "../../../lib/fee-receipt-pdf";
 import { isStudentFeePeriodVisible } from "../../../lib/admission-date";
 import { getFeeAmounts } from "../../../lib/fee-amounts";
 import { getMonthlyFeeRate, getStudentClassLabel } from "../../../lib/fee-rates";
-import { getAutomaticMonthlyFeePeriods } from "../../../lib/monthly-fee-period";
 
 type Student = {
   id: number;
@@ -58,8 +57,6 @@ const statuses = [
 ];
 
 const AUTOMATIC_FEE_REMARK =
-  "Automatic monthly fee based on class and calendar month.";
-const LEGACY_AUTOMATIC_FEE_REMARK =
   "Automatic monthly fee based on admission date.";
 
 const DELETED_AUTO_FEE_STORAGE_KEY =
@@ -421,6 +418,58 @@ function getFeeCycleForToday(
   }
 }
 
+function isSameCalendarDate(
+  first: Date,
+  second: Date
+): boolean {
+  return (
+    first.getFullYear() ===
+      second.getFullYear() &&
+    first.getMonth() ===
+      second.getMonth() &&
+    first.getDate() ===
+      second.getDate()
+  );
+}
+
+function shouldGenerateAutomaticFeeToday(
+  admissionDateString: string,
+  today: Date
+): boolean {
+  const admissionDate =
+    parseLocalDate(
+      admissionDateString
+    );
+
+  if (!admissionDate) {
+    return false;
+  }
+
+  const todayOnly =
+    createDateOnly(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate()
+    );
+
+  if (
+    todayOnly < admissionDate
+  ) {
+    return false;
+  }
+
+  const cycle =
+    getFeeCycleForToday(
+      admissionDate,
+      todayOnly
+    );
+
+  return isSameCalendarDate(
+    todayOnly,
+    cycle.triggerDate
+  );
+}
+
 function getAutomaticFeeCycle(
   admissionDateString: string,
   today: Date
@@ -547,8 +596,12 @@ function getAutomaticFeeKey(
 function isAutomaticFee(
   fee: Fee
 ): boolean {
-  const remarks = String(fee.remarks || "").trim();
-  return remarks === AUTOMATIC_FEE_REMARK || remarks === LEGACY_AUTOMATIC_FEE_REMARK;
+  return (
+    String(
+      fee.remarks || ""
+    ).trim() ===
+    AUTOMATIC_FEE_REMARK
+  );
 }
 
 export default function TeacherFeesPage() {
@@ -927,41 +980,127 @@ export default function TeacherFeesPage() {
       payment_mode: null;
     }> = [];
 
-    const periods = getAutomaticMonthlyFeePeriods(now);
-    const queuedFeeKeys = new Set<string>();
-
-    for (const student of studentList) {
-      const admissionDateString = getAdmissionDate(student);
-      if (!admissionDateString) continue;
-
-      for (const period of periods) {
-        // Do not create an automatic fee before the student is enrolled in that month.
-        if (!isStudentFeePeriodVisible(admissionDateString, student.admission_history, period.year, period.month)) continue;
-
-        const studentIdValue = Number(student.id);
-        const automaticFeeKey = getAutomaticFeeKey(studentIdValue, period.month, period.year);
-        if (isAutomaticFeeDeleted(automaticFeeKey)) continue;
-
-        const alreadyExists = cleanedFees.some((fee) =>
-          Number(fee.student_id) === studentIdValue &&
-          Number(fee.month) === period.month &&
-          Number(fee.year) === period.year
+    for (
+      const student of studentList
+    ) {
+      const admissionDateString =
+        getAdmissionDate(
+          student
         );
-        if (alreadyExists || queuedFeeKeys.has(automaticFeeKey)) continue;
 
-        queuedFeeKeys.add(automaticFeeKey);
-        inserts.push({
-          student_id: studentIdValue,
-          month: period.month,
-          year: period.year,
-          amount: getFeeAmount(student, period.year, period.month),
-          status: "PENDING",
-          payment_date: null,
-          transaction_id: null,
-          remarks: AUTOMATIC_FEE_REMARK,
-          payment_mode: null,
-        });
+      if (
+        !admissionDateString
+      ) {
+        continue;
       }
+
+      /*
+       * Generate only on exact trigger date.
+       */
+      if (
+        !shouldGenerateAutomaticFeeToday(
+          admissionDateString,
+          now
+        )
+      ) {
+        continue;
+      }
+
+      const cycle =
+        getAutomaticFeeCycle(
+          admissionDateString,
+          now
+        );
+
+      if (!cycle) {
+        continue;
+      }
+
+      // The revised class-wise rates begin with October 2026 fees.
+      if (cycle.feeYear < 2026 || (cycle.feeYear === 2026 && cycle.feeMonth < 10)) {
+        continue;
+      }
+
+      /*
+       * IMPORTANT:
+       *
+       * Admission 10 Aug
+       * Today 08 Sep
+       *
+       * cycle.feeMonth = 8
+       *
+       * Therefore August fee.
+       */
+      const automaticFeeKey =
+        getAutomaticFeeKey(
+          Number(student.id),
+          cycle.feeMonth,
+          cycle.feeYear
+        );
+
+      /*
+       * If teacher deleted this cycle,
+       * never recreate it.
+       */
+      if (
+        isAutomaticFeeDeleted(
+          automaticFeeKey
+        )
+      ) {
+        continue;
+      }
+
+      const alreadyExists =
+        cleanedFees.some(
+          (fee) =>
+            Number(
+              fee.student_id
+            ) ===
+              Number(student.id) &&
+            Number(fee.month) ===
+              cycle.feeMonth &&
+            Number(fee.year) ===
+              cycle.feeYear
+        );
+
+      if (
+        alreadyExists
+      ) {
+        continue;
+      }
+
+      inserts.push({
+        student_id:
+          Number(student.id),
+
+        month:
+          cycle.feeMonth,
+
+        year:
+          cycle.feeYear,
+
+        amount:
+          getFeeAmount(
+            student,
+            cycle.feeYear,
+            cycle.feeMonth
+          ),
+
+        status:
+          "PENDING",
+
+        payment_date:
+          null,
+
+        transaction_id:
+          null,
+
+        remarks:
+          AUTOMATIC_FEE_REMARK,
+
+        payment_mode:
+          null,
+      });
     }
 
     if (

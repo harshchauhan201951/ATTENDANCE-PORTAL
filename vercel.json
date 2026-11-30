@@ -5,10 +5,6 @@
       "schedule": "30 3 * * *"
     },
     {
-      "path": "/api/cron/automatic-monthly-fees",
-      "schedule": "15 3 * * *"
-    },
-    {
       "path": "/api/cron/fee-reminders",
       "schedule": "30 3 * * *"
     },
