@@ -18,7 +18,7 @@ type Quiz = {
   created_at: string;
 };
 
-type QuizIconName = "overview" | "live" | "draft" | "calendar" | "create" | "manage" | "questions" | "results" | "settings";
+type QuizIconName = "overview" | "live" | "draft" | "calendar" | "create" | "manage" | "questions" | "results" | "settings" | "offline";
 
 function QuizIcon({ name, className = "h-5 w-5" }: { name: QuizIconName; className?: string }) {
   const paths: Record<QuizIconName, string> = {
@@ -31,6 +31,7 @@ function QuizIcon({ name, className = "h-5 w-5" }: { name: QuizIconName; classNa
     questions: "M9.1 9a3 3 0 1 1 5.8 1c-.9 1.2-2.9 1.6-2.9 3.5M12 17h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z",
     results: "M4 19V5m0 14h17M8 15l4-4 3 2 5-6",
     settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0-5v2m0 14v2m9-9h-2M5 12H3m15.36-6.36-1.42 1.42M7.06 16.94l-1.42 1.42m12.72 0-1.42-1.42M7.06 7.06 5.64 5.64",
+    offline: "M4 5h16v14H4zM8 9h8M8 12h3m-3 4h8m2-4h.01",
   };
 
   return (
@@ -203,7 +204,7 @@ export default function TeacherQuizTestsPage() {
               </div>
 
               <div className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-bold text-slate-500 shadow-sm">
-                5 management tools
+                6 management tools
               </div>
             </div>
 
@@ -374,6 +375,25 @@ export default function TeacherQuizTestsPage() {
                 <div className="mt-3 text-[10px] font-black uppercase tracking-wider text-orange-600">
                   Configure system
                 </div>
+              </button>
+
+              {/* OFFLINE TESTS */}
+              <button
+                onClick={() => router.push("/teacher/quiz-tests/offline")}
+                className="group relative overflow-hidden rounded-2xl border border-cyan-100 bg-white p-4 text-left shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-cyan-200 hover:shadow-md"
+              >
+                <div className="absolute right-0 top-0 h-20 w-20 translate-x-8 -translate-y-8 rounded-full bg-cyan-50" />
+                <div className="relative mb-3 flex items-center justify-between">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-100 bg-cyan-50 text-cyan-700">
+                    <QuizIcon name="offline" className="h-6 w-6" />
+                  </div>
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full border border-cyan-100 bg-white text-cyan-600 transition group-hover:translate-x-1">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+                  </span>
+                </div>
+                <h4 className="text-base font-black text-slate-950">Offline Tests</h4>
+                <p className="mt-1.5 text-xs leading-5 text-slate-600">Select a class, enter every student’s marks and see the class average.</p>
+                <div className="mt-3 text-[10px] font-black uppercase tracking-wider text-cyan-700">Enter class marks</div>
               </button>
 
             </div>
