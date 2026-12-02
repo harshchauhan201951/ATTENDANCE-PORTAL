@@ -30,16 +30,22 @@ function highlightPendingFeeRows(worksheet: XLSX.WorkSheet, rows: Array<Record<s
   rows.forEach((row, rowIndex) => {
     const status = String(row.Status || "").trim().toUpperCase();
     const dues = Number(row["Due Amount (INR)"] || 0);
-    if (!status.includes("PENDING") && !(Number.isFinite(dues) && dues > 0)) return;
+    const columnsToHighlight = [
+      ...(status.includes("PENDING") && statusColumn >= 0 ? [statusColumn] : []),
+      ...(Number.isFinite(dues) && dues > 0 && duesColumn >= 0 ? [duesColumn] : []),
+    ];
 
-    headers.forEach((_, columnIndex) => {
+    columnsToHighlight.forEach((columnIndex) => {
       const address = `${XLSX.utils.encode_col(columnIndex)}${rowIndex + 2}`;
       const cell = worksheet[address];
       if (cell) {
         cell.s = {
           fill: { patternType: "solid", fgColor: { rgb: "FFF1F2" } },
           font: { color: { rgb: "B42318" }, bold: true },
-          border: { bottom: { style: "thin", color: { rgb: "FECDD3" } } },
+          border: {
+            top: { style: "thin", color: { rgb: "FECDD3" } },
+            bottom: { style: "thin", color: { rgb: "FECDD3" } },
+          },
         };
       }
     });
@@ -1928,6 +1934,7 @@ function downloadFeeExcel(kind: "paid" | "pending" | "dues", scope: "month" | "o
         const student = allStudents.find((item) => Number(item.id) === Number(fee.student_id));
         const { amount: amountValue, paid, dues } = getFeeAmounts(fee);
         const normalized = String(fee.status || "").toUpperCase();
+        const pendingHighlight = normalized.includes("PENDING") || dues > 0;
         const cells = [
           String(index + 1),
           getStudentName(fee.student_id),
@@ -1945,10 +1952,24 @@ function downloadFeeExcel(kind: "paid" | "pending" | "dues", scope: "month" | "o
         doc.setFont("helvetica", "normal");
         doc.setFontSize(6.8);
         doc.setTextColor(38, 54, 74);
+        if (pendingHighlight) {
+          doc.setFillColor(255, 241, 242);
+          let dueX = margin;
+          for (let columnIndex = 0; columnIndex < 7; columnIndex += 1) dueX += columns[columnIndex].width;
+          const statusX = dueX + columns[7].width;
+          if (dues > 0) doc.roundedRect(dueX + 0.5, y - 4.5, columns[7].width - 1, 7, 1, 1, "F");
+          if (normalized.includes("PENDING")) doc.roundedRect(statusX + 0.5, y - 4.5, columns[8].width - 1, 7, 1, 1, "F");
+          doc.setFillColor(180, 35, 24);
+          doc.roundedRect(margin, y - 3.5, 1.3, 5, 0.6, 0.6, "F");
+        }
         let x = margin;
         cells.forEach((cell, cellIndex) => {
           const column = columns[cellIndex];
           const lines = doc.splitTextToSize(String(cell), column.width - 2).slice(0, 2);
+          const highlightCell = (cellIndex === 7 && dues > 0) || (cellIndex === 8 && normalized.includes("PENDING"));
+          doc.setTextColor(highlightCell ? 180 : 38, highlightCell ? 35 : 54, highlightCell ? 24 : 74);
+          if (highlightCell) doc.setFont("helvetica", "bold");
+          else doc.setFont("helvetica", "normal");
           doc.text(lines, x + 1, y - (lines.length > 1 ? 1 : 0));
           x += column.width;
         });
