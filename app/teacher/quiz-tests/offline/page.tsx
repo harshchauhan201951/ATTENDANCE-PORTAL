@@ -374,7 +374,7 @@ export default function TeacherOfflineTestsPage() {
           <div className="hidden rounded-2xl border border-cyan-100 bg-white px-4 py-3 text-right shadow-sm sm:block"><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Students in roster</p><p className="text-xl font-black text-cyan-700">{classStudents.length}</p></div>
         </header>
 
-        <div className="grid min-w-0 gap-5">
+        <div className="grid min-w-0 grid-cols-1 gap-5">
           <section id="offline-test-entry" className="scroll-mt-24 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
             <div className="mb-5 flex min-w-0 flex-wrap items-center justify-between gap-2"><div className="min-w-0"><h2 className="text-lg font-black">{editingTestId ? "Edit saved test marks" : "Enter class marks"}</h2><p className="text-xs text-slate-500">Every active student in the selected class is listed.</p></div><span className={`shrink-0 rounded-full px-3 py-1 text-[10px] font-black ${editingTestId ? "bg-amber-50 text-amber-700" : "bg-cyan-50 text-cyan-700"}`}>{editingTestId ? "EDITING SAVED TEST" : "NEW TEST"}</span></div>
             <div className="grid gap-3 sm:grid-cols-2">
