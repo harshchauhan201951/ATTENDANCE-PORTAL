@@ -14,6 +14,7 @@ type Student = {
   student_name: string | null;
   student_username: string;
   roll_number: string | null;
+  school_name: string | null;
   admission_date: string | null;
   admission_history?: { date: string; type?: string }[];
   is_active?: boolean;
@@ -40,6 +41,7 @@ type FormData = {
   city: string;
   class_name: string;
   blood_group: string;
+  school_name: string;
 };
 
 const emptyForm: FormData = {
@@ -53,6 +55,7 @@ const emptyForm: FormData = {
   city: "",
   class_name: "",
   blood_group: "",
+  school_name: "",
 };
 
 export default function StudentProfilePage() {
@@ -63,6 +66,7 @@ export default function StudentProfilePage() {
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [schoolNameSchemaReady, setSchoolNameSchemaReady] = useState(false);
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -106,6 +110,7 @@ export default function StudentProfilePage() {
       city: data.city || "",
       class_name: data.class_name || "",
       blood_group: data.blood_group || "",
+      school_name: data.school_name || "",
     };
   }
 
@@ -180,6 +185,13 @@ export default function StudentProfilePage() {
         .eq("id", loadedStudent.id)
         .maybeSingle();
       if (!rollNumberError) loadedStudent.roll_number = rollNumberData?.roll_number || null;
+      const { data: schoolNameData, error: schoolNameError } = await supabase
+        .from("students")
+        .select("school_name")
+        .eq("id", loadedStudent.id)
+        .maybeSingle();
+      setSchoolNameSchemaReady(!schoolNameError);
+      if (!schoolNameError) loadedStudent.school_name = schoolNameData?.school_name || null;
       const { data: admissionData } = await supabase
         .from("students")
         .select("admission_history")
@@ -278,7 +290,7 @@ export default function StudentProfilePage() {
     setSaving(true);
 
     try {
-      const updateData = {
+      const updateData: Record<string, unknown> = {
         student_name: studentName,
         date_of_birth: form.date_of_birth || null,
         father_name: form.father_name.trim() || null,
@@ -290,27 +302,19 @@ export default function StudentProfilePage() {
         class_name: form.class_name.trim() || null,
         blood_group: form.blood_group || null,
       };
+      if (schoolNameSchemaReady) updateData.school_name = form.school_name.trim() || null;
+
+      const profileSelect = [
+        "id", "student_name", "student_username", "admission_date", "date_of_birth",
+        "father_name", "mother_name", "father_phone", "mother_phone", "address", "city",
+        "class_name", "blood_group", ...(schoolNameSchemaReady ? ["school_name"] : []), "profile_image_url",
+      ].join(",");
 
       const { data, error } = await supabase
         .from("students")
         .update(updateData)
         .eq("id", student.id)
-        .select(`
-          id,
-          student_name,
-          student_username,
-          admission_date,
-          date_of_birth,
-          father_name,
-          mother_name,
-          father_phone,
-          mother_phone,
-          address,
-          city,
-          class_name,
-          blood_group,
-          profile_image_url
-        `)
+        .select(profileSelect)
         .maybeSingle();
 
       if (error) {
@@ -327,7 +331,8 @@ export default function StudentProfilePage() {
         );
       }
 
-      const updatedStudent = data as Student;
+      const updatedStudent = data as unknown as Student;
+      if (!schoolNameSchemaReady) updatedStudent.school_name = student.school_name;
 
       updatedStudent.is_active = student.is_active;
       updatedStudent.admission_history = student.admission_history;
@@ -1061,6 +1066,13 @@ export default function StudentProfilePage() {
                 }
               />
 
+              <Field
+                label="School Name"
+                value={form.school_name}
+                onChange={(value) => updateField("school_name", value)}
+              />
+              {!schoolNameSchemaReady && <p style={styles.helpText}>Apply the student school-name database migration before saving this field.</p>}
+
               <div style={styles.field}>
                 <label style={styles.label}>
                   Blood Group
@@ -1262,6 +1274,11 @@ export default function StudentProfilePage() {
               value={displayValue(
                 student.class_name
               )}
+            />
+
+            <Detail
+              label="School Name"
+              value={displayValue(student.school_name)}
             />
 
             <Detail

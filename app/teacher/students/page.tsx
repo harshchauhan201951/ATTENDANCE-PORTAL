@@ -17,6 +17,7 @@ type Student = {
   created_at: string | null;
   student_name: string | null;
   roll_number: string | null;
+  school_name: string | null;
   admission_date: string | null;
   admission_history?: AdmissionHistoryEntry[];
   date_of_birth: string | null;
@@ -50,6 +51,7 @@ export default function TeacherStudentsPage() {
 
   const [students, setStudents] = useState<Student[]>([]);
   const [rollNumberSchemaReady, setRollNumberSchemaReady] = useState(false);
+  const [schoolNameSchemaReady, setSchoolNameSchemaReady] = useState(false);
   const [admissionHistoryMigrationMissing, setAdmissionHistoryMigrationMissing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -91,6 +93,7 @@ export default function TeacherStudentsPage() {
     useState("");
 
   const [editRollNumber, setEditRollNumber] = useState("");
+  const [editSchoolName, setEditSchoolName] = useState("");
   const [editClassName, setEditClassName] = useState("");
   const [editSection, setEditSection] = useState("");
   const [editGender, setEditGender] = useState("");
@@ -129,6 +132,7 @@ export default function TeacherStudentsPage() {
   const [addSection, setAddSection] = useState("");
   const [addGender, setAddGender] = useState("");
   const [addBloodGroup, setAddBloodGroup] = useState("");
+  const [addSchoolName, setAddSchoolName] = useState("");
 
   const [addEmail, setAddEmail] = useState("");
   const [addCity, setAddCity] = useState("");
@@ -198,6 +202,12 @@ export default function TeacherStudentsPage() {
       if (error) throw new Error(error.message);
       const studentRows = (data || []) as Student[];
       if (studentRows.length === 0) {
+        const [rollNumberSchema, schoolNameSchema] = await Promise.all([
+          supabase.from("students").select("roll_number").limit(1),
+          supabase.from("students").select("school_name").limit(1),
+        ]);
+        setRollNumberSchemaReady(!rollNumberSchema.error);
+        setSchoolNameSchemaReady(!schoolNameSchema.error);
         setStudents([]);
         return;
       }
@@ -214,6 +224,10 @@ export default function TeacherStudentsPage() {
       } else {
         setRollNumberSchemaReady(false);
       }
+      const schoolNameQuery = await supabase.from("students").select("id,school_name").in("id", studentRows.map((student) => student.id));
+      const schoolNameById = new Map<number, string | null>();
+      setSchoolNameSchemaReady(!schoolNameQuery.error);
+      (schoolNameQuery.data || []).forEach((row: { id: number; school_name: string | null }) => schoolNameById.set(Number(row.id), row.school_name || null));
       const historyQuery = await supabase
         .from("students")
         .select("id,admission_history")
@@ -230,7 +244,7 @@ export default function TeacherStudentsPage() {
       } else {
         setAdmissionHistoryMigrationMissing(/admission_history/i.test(historyQuery.error.message));
       }
-      setStudents(studentRows.map((student) => ({ ...student, roll_number: rollNumberById.get(student.id) || null, admission_history: historyById.get(student.id) || [] })));
+      setStudents(studentRows.map((student) => ({ ...student, roll_number: rollNumberById.get(student.id) || null, school_name: schoolNameById.get(student.id) || null, admission_history: historyById.get(student.id) || [] })));
     } catch (error) {
       console.error("Students loading error:", error);
       setError(error instanceof Error ? error.message : "Unable to load students.");
@@ -256,6 +270,7 @@ export default function TeacherStudentsPage() {
     setAddSection("");
     setAddGender("");
     setAddBloodGroup("");
+    setAddSchoolName("");
     setAddEmail("");
     setAddCity("");
     setAddAddress("");
@@ -292,6 +307,17 @@ export default function TeacherStudentsPage() {
     }
 
     return `STU${nextNumber}`;
+  }
+
+  function getNextRollNumber(studentName: string) {
+    const nameParts = studentName.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean);
+    const initials = nameParts.length > 1 ? `${nameParts[0][0]}${nameParts[nameParts.length - 1][0]}` : (nameParts[0] || "ST").slice(0, 2).padEnd(2, "X");
+    const prefix = `RACER-${initials}`;
+    const highest = students.reduce((max, student) => {
+      const match = student.roll_number?.match(new RegExp(`^${prefix}(\\d+)$`, "i"));
+      return match ? Math.max(max, Number(match[1])) : max;
+    }, 0);
+    return `${prefix}${String(highest + 1).padStart(2, "0")}`;
   }
 
   function openAddStudent() {
@@ -366,12 +392,12 @@ export default function TeacherStudentsPage() {
       return;
     }
 
-    const { error: insertError } = await supabase
-      .from("students")
-      .insert({
+    const insertData: Partial<Student> = {
         student_username: username,
         password_hash: addPassword.trim(),
         student_name: addName.trim(),
+        roll_number: rollNumberSchemaReady ? getNextRollNumber(addName.trim()) : null,
+        school_name: schoolNameSchemaReady ? addSchoolName.trim() || null : null,
         admission_date:
           addAdmissionDate.trim() || null,
         date_of_birth:
@@ -408,7 +434,11 @@ export default function TeacherStudentsPage() {
           addNotes.trim() || null,
         profile_image_url:
           addProfileImageUrl.trim() || null,
-      });
+      };
+    if (!rollNumberSchemaReady) delete insertData.roll_number;
+    if (!schoolNameSchemaReady) delete insertData.school_name;
+
+    const { error: insertError } = await supabase.from("students").insert(insertData);
 
     if (insertError) {
       console.error(
@@ -474,6 +504,7 @@ export default function TeacherStudentsPage() {
     );
 
     setEditRollNumber(student.roll_number || "");
+    setEditSchoolName(student.school_name || "");
     setEditClassName(student.class_name || "");
     setEditSection(student.section || "");
     setEditGender(student.gender || "");
@@ -511,6 +542,7 @@ export default function TeacherStudentsPage() {
     setEditFatherPhone("");
     setEditMotherPhone("");
     setEditRollNumber("");
+    setEditSchoolName("");
     setEditClassName("");
     setEditSection("");
     setEditGender("");
@@ -588,6 +620,8 @@ export default function TeacherStudentsPage() {
         editMotherPhone.trim() || null,
       roll_number:
         editRollNumber.trim().toUpperCase() || null,
+      school_name:
+        editSchoolName.trim() || null,
       class_name:
         editClassName.trim() || null,
       section:
@@ -609,6 +643,7 @@ export default function TeacherStudentsPage() {
     };
 
     if (!rollNumberSchemaReady) delete updateData.roll_number;
+    if (!schoolNameSchemaReady) delete updateData.school_name;
 
     if (editPassword.trim()) {
       updateData.password_hash =
@@ -649,6 +684,7 @@ export default function TeacherStudentsPage() {
     setEditFatherPhone("");
     setEditMotherPhone("");
     setEditRollNumber("");
+    setEditSchoolName("");
     setEditClassName("");
     setEditSection("");
     setEditGender("");
@@ -1245,6 +1281,16 @@ export default function TeacherStudentsPage() {
                           styles.field
                         }
                       >
+                        <label style={styles.label}>School Name</label>
+                        <input type="text" value={addSchoolName} onChange={(e) => setAddSchoolName(e.target.value)} placeholder="Enter the student's school" style={styles.input} />
+                        {!schoolNameSchemaReady && <span style={styles.helpText}>Apply the student school-name database migration to save this field.</span>}
+                      </div>
+
+                      <div
+                        style={
+                          styles.field
+                        }
+                      >
                         <label
                           style={
                             styles.label
@@ -1483,7 +1529,7 @@ export default function TeacherStudentsPage() {
                             styles.label
                           }
                         >
-                          Father's Name
+                          Father&apos;s Name
                         </label>
 
                         <input
@@ -1512,7 +1558,7 @@ export default function TeacherStudentsPage() {
                             styles.label
                           }
                         >
-                          Mother's Name
+                          Mother&apos;s Name
                         </label>
 
                         <input
@@ -1541,7 +1587,7 @@ export default function TeacherStudentsPage() {
                             styles.label
                           }
                         >
-                          Father's Phone
+                          Father&apos;s Phone
                         </label>
 
                         <input
@@ -1570,7 +1616,7 @@ export default function TeacherStudentsPage() {
                             styles.label
                           }
                         >
-                          Mother's Phone
+                          Mother&apos;s Phone
                         </label>
 
                         <input
@@ -2390,7 +2436,7 @@ export default function TeacherStudentsPage() {
                             styles.label
                           }
                         >
-                          Father's Name
+                          Father&apos;s Name
                         </label>
 
                         <input
@@ -2419,7 +2465,7 @@ export default function TeacherStudentsPage() {
                             styles.label
                           }
                         >
-                          Mother's Name
+                          Mother&apos;s Name
                         </label>
 
                         <input
@@ -2448,7 +2494,7 @@ export default function TeacherStudentsPage() {
                             styles.label
                           }
                         >
-                          Father's Phone
+                          Father&apos;s Phone
                         </label>
 
                         <input
@@ -2477,7 +2523,7 @@ export default function TeacherStudentsPage() {
                             styles.label
                           }
                         >
-                          Mother's Phone
+                          Mother&apos;s Phone
                         </label>
 
                         <input
@@ -2657,6 +2703,16 @@ export default function TeacherStudentsPage() {
                           styles.field
                         }
                       >
+                        <label style={styles.label}>School Name</label>
+                        <input type="text" value={editSchoolName} onChange={(e) => setEditSchoolName(e.target.value)} placeholder="Enter the student's school" style={styles.input} />
+                        {!schoolNameSchemaReady && <span style={styles.helpText}>Apply the student school-name database migration to save this field.</span>}
+                      </div>
+
+                      <div
+                        style={
+                          styles.field
+                        }
+                      >
                         <label style={styles.label}>
                           RACER ACADEMY STUDENTS ROLL NUMBERS
                         </label>
@@ -2669,7 +2725,7 @@ export default function TeacherStudentsPage() {
                         />
                         {!rollNumberSchemaReady && (
                           <span style={styles.helpText}>
-                            Apply the student roll-number database migration before saving this value.
+                            Apply the student roll-number database migration before saving this value or auto-generating rolls.
                           </span>
                         )}
                       </div>
