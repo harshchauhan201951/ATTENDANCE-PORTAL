@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
-import * as XLSX from "xlsx"; // RACER_FEES_EXCEL_EXPORT_V1
+import * as XLSX from "xlsx-js-style"; // RACER_FEES_EXCEL_EXPORT_V1
 import jsPDF from "jspdf";
 import { downloadPdfFile } from "../../../lib/download-pdf";
 import { downloadPdfPagesAsImages } from "../../../lib/academy-report-export";
@@ -20,6 +20,31 @@ type Student = {
   admission_history?: { date?: string | null; type?: string | null }[] | null;
   [key: string]: unknown;
 };
+
+function highlightPendingFeeRows(worksheet: XLSX.WorkSheet, rows: Array<Record<string, unknown>>) {
+  const headers = Object.keys(rows[0] || {});
+  const statusColumn = headers.indexOf("Status");
+  const duesColumn = headers.indexOf("Due Amount (INR)");
+  if (statusColumn < 0 && duesColumn < 0) return;
+
+  rows.forEach((row, rowIndex) => {
+    const status = String(row.Status || "").trim().toUpperCase();
+    const dues = Number(row["Due Amount (INR)"] || 0);
+    if (!status.includes("PENDING") && !(Number.isFinite(dues) && dues > 0)) return;
+
+    headers.forEach((_, columnIndex) => {
+      const address = `${XLSX.utils.encode_col(columnIndex)}${rowIndex + 2}`;
+      const cell = worksheet[address];
+      if (cell) {
+        cell.s = {
+          fill: { patternType: "solid", fgColor: { rgb: "FFF1F2" } },
+          font: { color: { rgb: "B42318" }, bold: true },
+          border: { bottom: { style: "thin", color: { rgb: "FECDD3" } } },
+        };
+      }
+    });
+  });
+}
 
 type Fee = {
   id: number;
@@ -1653,6 +1678,7 @@ export default function TeacherFeesPage() {
     });
 
     const worksheet = XLSX.utils.json_to_sheet(exportRows);
+    highlightPendingFeeRows(worksheet, exportRows);
     worksheet["!cols"] = [
       { wch: 8 }, { wch: 26 }, { wch: 24 }, { wch: 12 },
       { wch: 14 }, { wch: 10 }, { wch: 16 }, { wch: 18 },
@@ -1707,6 +1733,7 @@ export default function TeacherFeesPage() {
       };
     });
     const detailSheet = XLSX.utils.json_to_sheet(exportRows);
+    highlightPendingFeeRows(detailSheet, exportRows);
     detailSheet["!cols"] = [{ wch: 8 }, { wch: 26 }, { wch: 24 }, { wch: 12 }, { wch: 14 }, { wch: 10 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 24 }, { wch: 30 }, { wch: 14 }];
     const summarySheet = XLSX.utils.aoa_to_sheet([
       ["RACER ACADEMY - MONTHLY FEE REPORT"],
@@ -1773,6 +1800,7 @@ function downloadFeeExcel(kind: "paid" | "pending" | "dues", scope: "month" | "o
     });
 
     const worksheet = XLSX.utils.json_to_sheet(exportRows);
+    highlightPendingFeeRows(worksheet, exportRows);
     worksheet["!cols"] = [
       { wch: 8 }, { wch: 26 }, { wch: 24 }, { wch: 12 },
       { wch: 14 }, { wch: 10 }, { wch: 16 }, { wch: 18 },
