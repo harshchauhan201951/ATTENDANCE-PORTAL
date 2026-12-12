@@ -1,9 +1,25 @@
 import type jsPDF from "jspdf";
 import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
-import { Share } from "@capacitor/share";
 
-/** Save PDFs through the browser on web and the device Documents folder in the app. */
+function showDownloadNotice(message: string) {
+  const id = "racer-download-notice";
+  document.getElementById(id)?.remove();
+  const notice = document.createElement("div");
+  notice.id = id;
+  notice.textContent = message;
+  Object.assign(notice.style, {
+    position: "fixed", zIndex: "2147483647", left: "50%", bottom: "24px",
+    transform: "translateX(-50%)", maxWidth: "calc(100vw - 32px)",
+    padding: "12px 18px", borderRadius: "12px", background: "#173b2d",
+    color: "white", font: "600 14px Arial, sans-serif", textAlign: "center",
+    boxShadow: "0 6px 22px rgba(0,0,0,.22)",
+  });
+  document.body.appendChild(notice);
+  window.setTimeout(() => notice.remove(), 3000);
+}
+
+/** Download PDFs on web and save them in Documents on native devices without opening a share sheet. */
 export function downloadPdfFile(pdf: jsPDF, filename: string) {
   const safeFilename = filename.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_");
   const pdfFilename = safeFilename.toLowerCase().endsWith(".pdf")
@@ -12,58 +28,24 @@ export function downloadPdfFile(pdf: jsPDF, filename: string) {
 
   if (!Capacitor.isNativePlatform()) {
     pdf.save(pdfFilename);
+    showDownloadNotice("Download started.");
     return;
   }
 
   void (async () => {
     try {
-      let directory = Directory.Documents;
-      try {
-        const permission = await Filesystem.checkPermissions();
-        if (permission.publicStorage !== "granted") {
-          const requested = await Filesystem.requestPermissions();
-          if (requested.publicStorage !== "granted") directory = Directory.Cache;
-        }
-      } catch {
-        // Android 11+ uses scoped storage. If legacy public storage is unavailable,
-        // keep the PDF in app cache and still hand it to the system share sheet.
-        directory = Directory.Cache;
-      }
-
       const base64 = pdf.output("datauristring").split(",", 2)[1];
       if (!base64) throw new Error("The PDF could not be prepared.");
-
-      let saved;
-      try {
-        saved = await Filesystem.writeFile({
-          path: `RACER Academy/${pdfFilename}`,
-          data: base64,
-          directory,
-          recursive: true,
-        });
-      } catch (error) {
-        if (directory !== Directory.Documents) throw error;
-        directory = Directory.Cache;
-        saved = await Filesystem.writeFile({
-          path: `RACER Academy/${pdfFilename}`,
-          data: base64,
-          directory,
-          recursive: true,
-        });
-      }
-
-      // The document is already persisted, so dismissing the share sheet won't lose it.
-      await Share.share({
-        title: pdfFilename,
-        text: directory === Directory.Documents
-          ? `PDF saved in Documents/RACER Academy: ${pdfFilename}`
-          : `Choose an app or Downloads to save this PDF: ${pdfFilename}`,
-        files: [saved.uri],
-        dialogTitle: "Open or share PDF",
+      await Filesystem.writeFile({
+        path: `RACER Academy/${pdfFilename}`,
+        data: base64,
+        directory: Directory.Documents,
+        recursive: true,
       });
+      showDownloadNotice(`Download done: ${pdfFilename}`);
     } catch (error) {
-      console.error("Could not save PDF in the RACER Academy app:", error);
-      window.alert("PDF tayyar nahi ho payi. Dobara try karein.");
+      console.error("Could not save PDF in the RACER ACADEMY app:", error);
+      showDownloadNotice("PDF download failed. Please try again.");
     }
   })();
 }

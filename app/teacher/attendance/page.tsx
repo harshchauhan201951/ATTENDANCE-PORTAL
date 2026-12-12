@@ -40,6 +40,7 @@ type ExtraAttendanceRecord = {
 export default function TeacherAttendancePage() {
   const [students, setStudents] = useState<Student[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
+  const [attendanceDraft, setAttendanceDraft] = useState<Record<string, "Present" | "Absent">>({});
   const [extraAttendance, setExtraAttendance] = useState<ExtraAttendanceRecord[]>([]);
 
   const [selectedDate, setSelectedDate] = useState(
@@ -130,11 +131,17 @@ export default function TeacherAttendancePage() {
   }, [students, search, selectedDate]);
 
   const selectedDateRecords = useMemo(() => {
-    return attendance.filter(
+    const saved = attendance.filter(
       (record) =>
         record.attendance_date === selectedDate
     );
-  }, [attendance, selectedDate]);
+    return students.map((student) => {
+      const draft = attendanceDraft[`${selectedDate}:${student.id}`];
+      const existing = saved.find((record) => record.student_id === student.id);
+      if (!draft) return existing;
+      return { id: existing?.id ?? -student.id, student_id: student.id, attendance_date: selectedDate, status: draft };
+    }).filter((record): record is AttendanceRecord => Boolean(record));
+  }, [attendance, attendanceDraft, selectedDate, students]);
 
   const selectedDateExtraRecords = useMemo(
     () => extraAttendance.filter((record) => getEffectiveAttendanceDate(record.extra_class_date, record.remarks) === selectedDate),
@@ -158,84 +165,9 @@ export default function TeacherAttendancePage() {
       return;
     }
 
-    setSaving(true);
     setMessage("");
-
-    try {
-      const existing = attendance.find(
-        (record) =>
-          record.student_id === studentId &&
-          record.attendance_date === selectedDate
-      );
-
-      if (existing) {
-        const { data, error } = await supabase
-          .from("attendance")
-          .update({
-            status,
-          marked_by_teacher_id: Number(localStorage.getItem("attendance_teacher_id") || "0"),})
-          .eq("id", existing.id)
-          .select()
-          .single();
-
-        if (error) {
-          throw new Error(error.message);
-        }
-
-        setAttendance((current) =>
-          current.map((item) =>
-            item.id === existing.id ? data : item
-          )
-        );
-      } else {
-        const { data, error } = await supabase
-          .from("attendance")
-          .insert({
-            student_id: studentId,
-            attendance_date: selectedDate,
-            status,
-            marked_by_teacher_id: Number(localStorage.getItem("attendance_teacher_id") || "0"),
-          })
-          .select()
-          .single();
-
-        if (error) {
-          throw new Error(error.message);
-        }
-
-        setAttendance((current) => [
-          data,
-          ...current,
-        ]);
-      }
-
-      setMessage(
-        `Attendance marked ${status} successfully.`
-      );
-      if (!existing || String(existing.status).toLowerCase() !== status.toLowerCase()) {
-        void fetch("/api/push/send", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            studentId,
-            category: "attendance",
-            title: "RACER ACADEMY: Attendance अपडेट",
-            message: `${formatDate(selectedDate)} की आपकी Attendance ${status.toLowerCase() === "present" ? "उपस्थित" : status.toLowerCase() === "absent" ? "अनुपस्थित" : status} दर्ज की गई है। विवरण देखने के लिए Attendance History खोलें।`,
-            url: "/student/attendance-history",
-            notificationKey: `attendance:${studentId}:${selectedDate}:${status.toLowerCase()}:${Math.floor(Date.now() / 60000)}`,
-            metadata: { source: "teacher_attendance", attendanceDate: selectedDate, status },
-          }),
-        }).catch((noticeError) => console.error("Attendance notification failed:", noticeError));
-      }
-    } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Unable to save attendance."
-      );
-    } finally {
-      setSaving(false);
-    }
+    setAttendanceDraft((current) => ({ ...current, [`${selectedDate}:${studentId}`]: status }));
+    setMessage(`Attendance marked ${status}. Click Save Attendance to save.`);
   }
 
   async function markAll(status: "Present" | "Absent") {
@@ -254,132 +186,66 @@ export default function TeacherAttendancePage() {
       return;
     }
 
+    setMessage("");
+    setAttendanceDraft((current) => {
+      const next = { ...current };
+      students.forEach((student) => { next[`${selectedDate}:${student.id}`] = status; });
+      return next;
+    });
+    setMessage(`All ${students.length} students marked ${status}. Click Save Attendance to save.`);
+  }
+
+  async function saveAttendance() {
+    const dateDrafts = Object.entries(attendanceDraft).filter(([key]) => key.startsWith(`${selectedDate}:`));
+    if (!dateDrafts.length) {
+      setMessage(`No unsaved attendance for ${formatDate(selectedDate)}.`);
+      return;
+    }
     setSaving(true);
     setMessage("");
-
     try {
-      const existingRecords = attendance.filter(
-        (record) =>
-          record.attendance_date === selectedDate
-      );
-
-      const existingByStudent = new Map(
-        existingRecords.map((record) => [
-          record.student_id,
-          record,
-        ])
-      );
-
-      const studentsToUpdate = students.filter(
-        (student) =>
-          existingByStudent.has(student.id)
-      );
-
-      const studentsToInsert = students.filter(
-        (student) =>
-          !existingByStudent.has(student.id)
-      );
-
-      const updatedRecords: AttendanceRecord[] = [];
-      const insertedRecords: AttendanceRecord[] = [];
-
-      for (const student of studentsToUpdate) {
-        const existing = existingByStudent.get(
-          student.id
-        );
-
-        if (!existing) continue;
-
-        const { data, error } = await supabase
-          .from("attendance")
-          .update({
-            status,
-          marked_by_teacher_id: Number(localStorage.getItem("attendance_teacher_id") || "0"),})
-          .eq("id", existing.id)
-          .select()
-          .single();
-
-        if (error) {
-          throw new Error(
-            `Failed for ${
-              student.student_name ||
-              student.student_username
-            }: ${error.message}`
-          );
-        }
-
-        updatedRecords.push(data);
-      }
-
-      if (studentsToInsert.length > 0) {
-        const rows = studentsToInsert.map(
-          (student) => ({
-            student_id: student.id,
-            attendance_date: selectedDate,
-            status,
-            marked_by_teacher_id: Number(localStorage.getItem("attendance_teacher_id") || "0"),
-          })
-        );
-
-        const { data, error } = await supabase
-          .from("attendance")
-          .insert(rows)
-          .select();
-
-        if (error) {
-          throw new Error(error.message);
-        }
-
-        insertedRecords.push(
-          ...(data || [])
-        );
-      }
-
-      const newRecords = [
-        ...updatedRecords,
-        ...insertedRecords,
-      ];
-
-      const changedStudentIds = students
-        .filter((student) => String(existingByStudent.get(student.id)?.status || "").toLowerCase() !== status.toLowerCase())
-        .map((student) => Number(student.id));
-      if (changedStudentIds.length) {
-        void fetch("/api/push/send", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            studentIds: changedStudentIds,
-            category: "attendance",
-            title: "RACER ACADEMY: Attendance अपडेट",
-            message: `${formatDate(selectedDate)} की आपकी Attendance ${status.toLowerCase() === "present" ? "उपस्थित" : status.toLowerCase() === "absent" ? "अनुपस्थित" : status} दर्ज की गई है। विवरण देखने के लिए Attendance History खोलें।`,
-            url: "/student/attendance-history",
-            notificationKey: `attendance:${selectedDate}:${status.toLowerCase()}:${Math.floor(Date.now() / 60000)}`,
-            metadata: { source: "teacher_attendance_bulk", attendanceDate: selectedDate, status },
-          }),
-        }).catch((noticeError) => console.error("Bulk attendance notification failed:", noticeError));
-      }
-
-      setAttendance((current) => {
-        const ids = new Set(
-          newRecords.map((record) => record.id)
-        );
-
-        const withoutOld = current.filter(
-          (record) => !ids.has(record.id)
-        );
-
-        return [...newRecords, ...withoutOld];
+      const teacherId = Number(localStorage.getItem("attendance_teacher_id") || "0");
+      const rows = dateDrafts.map(([key, status]) => ({
+        student_id: Number(key.slice(selectedDate.length + 1)),
+        attendance_date: selectedDate,
+        status,
+        marked_by_teacher_id: teacherId,
+      }));
+      const { error } = await supabase.from("attendance").upsert(rows, { onConflict: "student_id,attendance_date" });
+      if (error) throw new Error(error.message);
+      const changedRows = rows.filter((row) => {
+        const previous = attendance.find((record) => record.student_id === row.student_id && record.attendance_date === selectedDate);
+        return !previous || previous.status.toLowerCase() !== String(row.status).toLowerCase();
       });
-
-      setMessage(
-        ` All ${students.length} students marked ${status} successfully.`
-      );
+      if (changedRows.length) {
+        void fetch("/api/push/send", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            studentIds: changedRows.map((row) => row.student_id), category: "attendance",
+            title: "RACER ACADEMY: Attendance अपडेट",
+            message: `${formatDate(selectedDate)} की Attendance save की गई है। विवरण देखने के लिए Attendance History खोलें।`,
+            url: "/student/attendance-history",
+            notificationKey: `attendance:${selectedDate}:saved:${Math.floor(Date.now() / 60000)}`,
+            metadata: { source: "teacher_attendance_saved", attendanceDate: selectedDate },
+          }),
+        }).catch((noticeError) => console.error("Attendance notification failed:", noticeError));
+        const absentIds = changedRows.filter((row) => String(row.status).toLowerCase() === "absent").map((row) => row.student_id);
+        if (absentIds.length) {
+          void fetch("/api/whatsapp/attendance", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ studentIds: absentIds, attendanceDate: selectedDate, teacherId }),
+          }).catch((noticeError) => console.error("Attendance WhatsApp notification failed:", noticeError));
+        }
+      }
+      setAttendanceDraft((current) => {
+        const next = { ...current };
+        dateDrafts.forEach(([key]) => delete next[key]);
+        return next;
+      });
+      await loadData();
+      setMessage(`Attendance saved for ${formatDate(selectedDate)}.`);
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Unable to mark all attendance."
-      );
+      setMessage(error instanceof Error ? `Unable to save attendance: ${error.message}` : "Unable to save attendance.");
     } finally {
       setSaving(false);
     }
@@ -751,11 +617,8 @@ export default function TeacherAttendancePage() {
               <button
                 type="button"
                 className="racer-vip-save-btn"
-                disabled={saving}
-                onClick={async () => {
-                  await loadData();
-                  setMessage(`Attendance saved for ${formatDate(selectedDate)}.`);
-                }}
+                disabled={saving || !Object.keys(attendanceDraft).some((key) => key.startsWith(`${selectedDate}:`))}
+                onClick={saveAttendance}
               >
                 <Icon name="save" /> Save Attendance
               </button>
