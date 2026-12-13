@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type jsPDF from "jspdf";
+import { getFeeAmounts } from "./fee-amounts";
 
 export type TeacherFeePdfLock = {
   locked: boolean;
@@ -23,7 +24,7 @@ export async function getTeacherFeePdfLocks(client: SupabaseClient, studentIds: 
     const id = Number(fee.student_id);
     const status = String(fee.status || "").trim().toUpperCase();
     const pending = status === "PENDING";
-    const dueAmount = Number(fee.dues_amount ?? (pending ? fee.amount : 0));
+    const dueAmount = getFeeAmounts(fee).dues;
     const dues = (Number.isFinite(dueAmount) && dueAmount > 0) || status.includes("DUE");
     if (!pending && !dues) continue;
     const record = grouped.get(id) || { pending: false, dues: false, months: new Set<string>() };
