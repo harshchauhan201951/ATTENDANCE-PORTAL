@@ -1368,16 +1368,12 @@ export default function StudentReportsPage() {
 
       const feeLockedMonths = new Set((feeResult.data || []).filter((fee: any) => {
         const status = String(fee.status || "").trim().toUpperCase();
-        return Number(fee.dues_amount ?? (status === "PENDING" ? fee.amount : 0)) > 0;
+        return status === "PENDING" || status.includes("DUE") || Number(fee.dues_amount ?? 0) > 0;
       }).map((fee: any) => `${Number(fee.year)}-${String(Number(fee.month)).padStart(2, "0")}`));
-      const monthsWithAssessments = [...feeLockedMonths].filter((monthKey) =>
-        ((assessmentResult.data || []) as AssessmentRecord[]).some((record) => String(record.test_date || "").slice(0, 7) === monthKey)
-      );
-      setFeeLockedResultMonths(monthsWithAssessments);
+      setFeeLockedResultMonths([...feeLockedMonths]);
       setAssessments(
-        ((assessmentResult.data || []) as AssessmentRecord[]).filter((record) =>
-          isOnOrAfterAdmission(studentData.admission_date, record.test_date) &&
-          !feeLockedMonths.has(String(record.test_date || "").slice(0, 7))
+        feeLockedMonths.size ? [] : ((assessmentResult.data || []) as AssessmentRecord[]).filter((record) =>
+          isOnOrAfterAdmission(studentData.admission_date, record.test_date)
         )
       );
     } catch (err) {

@@ -8,7 +8,7 @@ import {
 import { useRouter } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
 import { isStudentEligibleForDate } from "../../../lib/admission-date";
-import { formatFeeMonth, getStudentFeeLockedMonths, resultMonthKey } from "../../../lib/student-fee-result-lock";
+import { formatFeeMonth, getStudentFeeLockedMonths } from "../../../lib/student-fee-result-lock";
 
 type Quiz = {
   id: number;
@@ -423,8 +423,7 @@ export default function StudentQuizTestsPage() {
 
         setResults([]);
       } else {
-        const quizMonthById = new Map(visibleQuizzes.map((quiz) => [Number(quiz.id), resultMonthKey(quiz.scheduled_date)]));
-        const visibleResultRows = ((resultData || []) as QuizResult[]).filter((result) => !feeLockedMonths.has(quizMonthById.get(Number(result.quiz_id)) || ""));
+        const visibleResultRows = feeLockedMonths.size ? [] : (resultData || []) as QuizResult[];
         setFeeLockedResultMonths([...feeLockedMonths]);
         setResults(
           visibleResultRows
@@ -639,7 +638,7 @@ const start =
   const completedResults = [
     ...results.filter(isCompletedQuizResult),
     ...missedDeadlineResults,
-  ].filter((result) => !feeLockedResultMonths.includes(resultMonthKey(quizzes.find((quiz) => Number(quiz.id) === Number(result.quiz_id))?.scheduled_date)));
+  ].filter(() => feeLockedResultMonths.length === 0);
 
   const passedResults =
     completedResults.filter(

@@ -11,7 +11,7 @@ import {
 } from "next/navigation";
 import { supabase } from "../../../../lib/supabase";
 import { isStudentEligibleForDate } from "../../../../lib/admission-date";
-import { formatFeeMonth, getStudentFeeLockedMonths, resultMonthKey } from "../../../../lib/student-fee-result-lock";
+import { formatFeeMonth, getStudentFeeLockedMonths } from "../../../../lib/student-fee-result-lock";
 
 type Quiz = {
   id: number;
@@ -696,6 +696,11 @@ function ResultsContent() {
     currentClass: string,
     feeLockedMonths: Set<string>
   ) {
+    if (feeLockedMonths.size > 0) {
+      setFeeLockedMonths([...feeLockedMonths]);
+      setResults([]);
+      return;
+    }
     const {
       data: resultData,
       error: resultError,
@@ -810,11 +815,8 @@ function ResultsContent() {
           return true;
         });
 
-    const lockedMonthsWithResults = [...feeLockedMonths].filter((monthKey) =>
-      combinedBeforeCleanup.some((item) => resultMonthKey(item.quiz?.scheduled_date) === monthKey)
-    );
-    setFeeLockedMonths(lockedMonthsWithResults);
-    const visibleResults = combinedBeforeCleanup.filter((item) => !feeLockedMonths.has(resultMonthKey(item.quiz?.scheduled_date)));
+    setFeeLockedMonths([...feeLockedMonths]);
+    const visibleResults = feeLockedMonths.size ? [] : combinedBeforeCleanup;
 
     /*
      * ---------------------------------------------------------
@@ -893,13 +895,13 @@ function ResultsContent() {
               return hasFinalResultStatus(item);
             });
 
-        setResults(refreshedCombined.filter((item) => !feeLockedMonths.has(resultMonthKey(item.quiz?.scheduled_date)) && (!offlineOnly || isOfflineTestQuiz(item.quiz))));
+        setResults(refreshedCombined.filter((item) => feeLockedMonths.size === 0 && (!offlineOnly || isOfflineTestQuiz(item.quiz))));
 
         return;
       }
     }
 
-    setResults(visibleResults.filter((item) => hasFinalResultStatus(item) && (!offlineOnly || isOfflineTestQuiz(item.quiz))));
+    setResults(visibleResults.filter((item) => feeLockedMonths.size === 0 && hasFinalResultStatus(item) && (!offlineOnly || isOfflineTestQuiz(item.quiz))));
   }
 
   function hasFinalResultStatus(item: ResultItem): boolean {
@@ -943,9 +945,8 @@ function ResultsContent() {
     const quiz =
       quizData as Quiz;
 
-    const quizMonth = resultMonthKey(quiz.scheduled_date);
-    if (feeLockedMonths.has(quizMonth)) {
-      throw new Error(`🔒 ${formatFeeMonth(quizMonth)} के क्विज़ नतीजे इस महीने तक की बकाया फीस जमा होने तक नहीं दिखेंगे (${formatFeeMonth(quizMonth)} quiz results will remain locked until fees due through this month are paid).`);
+    if (feeLockedMonths.size > 0) {
+      throw new Error(`🔒 ${[...feeLockedMonths].map(formatFeeMonth).join(", ")} की बकाया फीस जमा होने तक क्विज़ के नतीजे लॉक रहेंगे (Quiz results will remain locked until all pending fees and dues are paid).`);
     }
 
     const { data: studentMeta, error: studentMetaError } = await supabase

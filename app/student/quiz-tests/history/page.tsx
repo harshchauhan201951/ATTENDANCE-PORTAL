@@ -9,7 +9,7 @@ import {
 import { useRouter } from "next/navigation";
 import { supabase } from "../../../../lib/supabase";
 import { isStudentEligibleForDate } from "../../../../lib/admission-date";
-import { formatFeeMonth, getStudentFeeLockedMonths, resultMonthKey } from "../../../../lib/student-fee-result-lock";
+import { formatFeeMonth, getStudentFeeLockedMonths } from "../../../../lib/student-fee-result-lock";
 import StudentExportOptions from "../../_components/student-export-options";
 
 type Quiz = {
@@ -586,7 +586,7 @@ export default function StudentQuizHistoryPage() {
           if (!isStudentEligibleForDate(studentRecord.admission_date, studentRecord.admission_history, quiz.scheduled_date, studentRecord.is_active)) {
             continue;
           }
-          if (outstandingMonths.has(resultMonthKey(quiz.scheduled_date))) {
+          if (outstandingMonths.size > 0) {
             continue;
           }
 
@@ -606,9 +606,7 @@ export default function StudentQuizHistoryPage() {
           });
         }
 
-        setFeeLockedMonths([...outstandingMonths].filter((monthKey) =>
-          results.some((result) => quizMap.get(String(result.quiz_id)) && resultMonthKey(quizMap.get(String(result.quiz_id))?.scheduled_date) === monthKey)
-        ));
+        setFeeLockedMonths([...outstandingMonths]);
 
         items.sort((a, b) => {
           const aDate = new Date(

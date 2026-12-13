@@ -7,7 +7,7 @@ import { getStudentCalendarEvents, type CalendarEvent } from "../../../lib/stude
 import { isHiddenStudentTimetableTeacher } from "../../../lib/student-timetable";
 import { isOnOrAfterAdmission } from "../../../lib/admission-date";
 import { filterMonthlySnapshotByAdmission } from "../../../lib/monthly-result";
-import { getStudentFeeLockedMonths, resultMonthKey } from "../../../lib/student-fee-result-lock";
+import { getStudentFeeLockedMonths } from "../../../lib/student-fee-result-lock";
 import { getEffectiveAttendanceDate } from "../../../lib/managed-attendance";
 import StudentBirthdayWish from "../../../components/StudentBirthdayWish";
 import FestivalCelebrationSlides from "../../../components/FestivalCelebrationSlides";
@@ -73,7 +73,7 @@ export default function StudentDashboardPage() {
           const isPreview=process.env.NODE_ENV==="development"&&new URLSearchParams(window.location.search).get("preview")==="monthly-result-live";
           if(isPreview){if(active){setMonthlyResultPreview(true);setMonthlyResultPeriod({month_key:"2026-10",month_label:"October 2026",is_released:true,released_at:"2026-11-01T10:00:00+05:30",scheduled_release_at:"2026-11-01T10:00:00+05:30"});}return;}
           if(active)setMonthlyResultPreview(false);
-          const r=await fetch("/api/monthly-results/publish?list=1",{cache:"no-store"}); const d=await r.json(); const periods=Array.isArray(d?.periods)?d.periods:[]; periods.sort((a:any,b:any)=>String(b?.month_key||"").localeCompare(String(a?.month_key||""))); const latest=periods.find((item:any)=>Boolean(item?.is_released)||Boolean(item?.scheduled_release_at)); if(!latest){if(active)setMonthlyResultPeriod(null);return;} const announcementStudentId=Number(localStorage.getItem("studentId")||localStorage.getItem("attendance_student_id")||localStorage.getItem("student_id")||"0");if(announcementStudentId>0){const lockedMonths=await getStudentFeeLockedMonths(supabase,announcementStudentId);if(lockedMonths.has(String(latest.month_key))){if(active)setMonthlyResultPeriod(null);return;}} const now=Date.now(); if(!latest.is_released){const scheduledAt=new Date(latest.scheduled_release_at).getTime(); const visible=Number.isFinite(scheduledAt)&&(scheduledAt>now||now-scheduledAt<86400000); if(active)setMonthlyResultPeriod(visible?latest:null);return;} const releasedAt=latest.released_at?new Date(latest.released_at).getTime():NaN; const visible=Number.isFinite(releasedAt)&&releasedAt<=now&&now-releasedAt<86400000; if(active)setMonthlyResultPeriod(visible?latest:null);
+          const r=await fetch("/api/monthly-results/publish?list=1",{cache:"no-store"}); const d=await r.json(); const periods=Array.isArray(d?.periods)?d.periods:[]; periods.sort((a:any,b:any)=>String(b?.month_key||"").localeCompare(String(a?.month_key||""))); const latest=periods.find((item:any)=>Boolean(item?.is_released)||Boolean(item?.scheduled_release_at)); if(!latest){if(active)setMonthlyResultPeriod(null);return;} const announcementStudentId=Number(localStorage.getItem("studentId")||localStorage.getItem("attendance_student_id")||localStorage.getItem("student_id")||"0");if(announcementStudentId>0){const lockedMonths=await getStudentFeeLockedMonths(supabase,announcementStudentId);if(lockedMonths.size>0){if(active)setMonthlyResultPeriod(null);return;}} const now=Date.now(); if(!latest.is_released){const scheduledAt=new Date(latest.scheduled_release_at).getTime(); const visible=Number.isFinite(scheduledAt)&&(scheduledAt>now||now-scheduledAt<86400000); if(active)setMonthlyResultPeriod(visible?latest:null);return;} const releasedAt=latest.released_at?new Date(latest.released_at).getTime():NaN; const visible=Number.isFinite(releasedAt)&&releasedAt<=now&&now-releasedAt<86400000; if(active)setMonthlyResultPeriod(visible?latest:null);
         }catch{}};
         loadMonthlyResultAnnouncement();
         const timer=setInterval(loadMonthlyResultAnnouncement,30000);
@@ -189,7 +189,7 @@ export default function StudentDashboardPage() {
       const feeLockedMonths = await getStudentFeeLockedMonths(supabase, studentId);
       const quiz = (quizResult.data || []).find((row: any) => {
         const quizDate = quizInfoById.get(Number(row.quiz_id))?.scheduled_date;
-        return isOnOrAfterAdmission(admissionDate, quizDate) && !feeLockedMonths.has(resultMonthKey(quizDate));
+        return feeLockedMonths.size === 0 && isOnOrAfterAdmission(admissionDate, quizDate);
       });
 
       let timetableFact = "No upcoming class is listed in your timetable.";
@@ -297,7 +297,7 @@ export default function StudentDashboardPage() {
 
       let performanceFact = "Your latest monthly performance will appear here when a result is released.";
       let weeklyTestFact = "No Saturday test result found yet.";
-      const eligibleWeeklyRecords = (weeklyRecordsResult.data || []).filter((record: any) => isOnOrAfterAdmission(admissionDate, record.test_date) && !feeLockedMonths.has(resultMonthKey(record.test_date))).sort((a: any, b: any) => String(b.test_date || "").localeCompare(String(a.test_date || "")));
+      const eligibleWeeklyRecords = (weeklyRecordsResult.data || []).filter((record: any) => feeLockedMonths.size === 0 && isOnOrAfterAdmission(admissionDate, record.test_date)).sort((a: any, b: any) => String(b.test_date || "").localeCompare(String(a.test_date || "")));
       const latestWeeklyRecord = eligibleWeeklyRecords.find((record: any) => {
         const dateParts = String(record.test_date || "").slice(0, 10).split("-").map(Number);
         const isSaturday = dateParts.length === 3 && new Date(dateParts[0], dateParts[1] - 1, dateParts[2]).getDay() === 6;
@@ -316,7 +316,7 @@ export default function StudentDashboardPage() {
         const latestPeriod = periods.find((item: any) => Boolean(item.is_released) || Boolean(item.scheduled_release_at));
         const latestSchedule = latestPeriod?.scheduled_release_at ? new Date(latestPeriod.scheduled_release_at).getTime() : NaN;
         const period = latestPeriod && (latestPeriod.is_released || (Number.isFinite(latestSchedule) && Date.now() >= latestSchedule)) ? latestPeriod : null;
-        if (period && !feeLockedMonths.has(String(period.month_key))) {
+        if (period && feeLockedMonths.size === 0) {
           const resultResponse = await fetch(`/api/monthly-results/publish?monthKey=${encodeURIComponent(period.month_key)}&studentId=${studentId}`, { cache: "no-store" });
           const resultData = await resultResponse.json();
           const snapshot = resultData?.results?.[0]?.snapshot;

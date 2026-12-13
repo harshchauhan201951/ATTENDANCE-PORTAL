@@ -23,6 +23,7 @@ export async function getStudentFeeLockedMonths(client: SupabaseClient, studentI
   return new Set((data || []).filter((fee: any) => {
     const status = String(fee.status || "").trim().toUpperCase();
     const dues = Number(fee.dues_amount ?? (status === "PENDING" ? fee.amount : 0));
-    return Number.isFinite(dues) && dues > 0 && Number(fee.year) > 0 && Number(fee.month) >= 1 && Number(fee.month) <= 12;
+    const unpaid = status === "PENDING" || status.includes("DUE") || (Number.isFinite(dues) && dues > 0);
+    return unpaid && Number(fee.year) > 0 && Number(fee.month) >= 1 && Number(fee.month) <= 12;
   }).map((fee: any) => `${Number(fee.year)}-${String(Number(fee.month)).padStart(2, "0")}`));
 }

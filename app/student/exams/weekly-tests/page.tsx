@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../../../lib/supabase";
 import { isOnOrAfterAdmission } from "../../../../lib/admission-date";
-import { formatFeeMonth, getStudentFeeLockedMonths, resultMonthKey } from "../../../../lib/student-fee-result-lock";
+import { formatFeeMonth, getStudentFeeLockedMonths } from "../../../../lib/student-fee-result-lock";
 
 type WeeklyRecord = {
   id: number;
@@ -54,29 +54,23 @@ export default function StudentWeeklyTestsPage() {
         if (studentError) throw studentError;
         if (!student?.id) throw new Error("Student account not found.");
 
-        const { data, error: assessmentError } = await supabase
-          .from("academy_assessments")
-          .select("id,test_name,test_date,total_marks,obtained_marks,subject,remarks,attendance_status")
-          .eq("student_id", student.id)
-          .order("id", { ascending: false })
-          .limit(200);
-        if (assessmentError) throw assessmentError;
         const lockedMonths = await getStudentFeeLockedMonths(supabase, Number(student.id));
-        const lockedInResult = new Set([...lockedMonths].filter((monthKey) =>
-          (data || []).some((record: any) => resultMonthKey(record.test_date) === monthKey)
-        ));
-
+        const assessmentResponse = lockedMonths.size
+          ? await supabase.from("academy_assessments").select("id,test_name,test_date,subject,attendance_status").eq("student_id", student.id).order("id", { ascending: false }).limit(200)
+          : await supabase.from("academy_assessments").select("id,test_name,test_date,total_marks,obtained_marks,subject,remarks,attendance_status").eq("student_id", student.id).order("id", { ascending: false }).limit(200);
+        const { data, error: assessmentError } = assessmentResponse;
+        if (assessmentError) throw assessmentError;
         const weeklyRecords = (data || []).filter((record: any) => {
           const [year, month, day] = String(record.test_date || "").slice(0, 10).split("-").map(Number);
           const saturday = year && month && day && new Date(year, month - 1, day).getDay() === 6;
           const attended = String(record.attendance_status || "PRESENT").trim().toUpperCase();
           return saturday && attended === "PRESENT" && !/maha\s*test/i.test(String(record.test_name || "")) && isOnOrAfterAdmission(student.admission_date, record.test_date);
-        }) as WeeklyRecord[];
+        }) as unknown as WeeklyRecord[];
 
         if (active) {
           setStudentName(student.student_name || student.student_username || "Student");
-          setFeeLockedMonths([...lockedInResult]);
-          setTests(weeklyRecords.filter((record) => !lockedInResult.has(resultMonthKey(record.test_date))));
+          setFeeLockedMonths([...lockedMonths]);
+          setTests(lockedMonths.size ? [] : weeklyRecords);
         }
       } catch (loadError) {
         if (active) setError(loadError instanceof Error ? loadError.message : "Weekly test reports could not be loaded.");
