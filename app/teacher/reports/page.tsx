@@ -2312,8 +2312,11 @@ export default function TeacherReportsPage() {
                 <div className="assessment-entry-table-wrap" style={styles.tableWrapper}>
                   <table
                     className="student-assessment-entry-table"
-                    style={styles.assessmentTable}
+                    style={{ ...styles.assessmentTable, width: "100%", minWidth: "1240px", tableLayout: "fixed" }}
                   >
+                    <colgroup>
+                      {["3%", "13%", "11%", "9%", "11%", "5%", "8%", "7%", "5.3%", "6%", "7.5%", "14.2%"].map((width, column) => <col key={column} style={{ width }} />)}
+                    </colgroup>
                     <thead>
                       <tr>
                         <th style={styles.th}>
@@ -2414,9 +2417,7 @@ export default function TeacherReportsPage() {
                                 </strong>
 
                                 <div
-                                  style={
-                                    styles.smallText
-                                  }
+                                  style={{ ...styles.smallText, display: "inline", marginLeft: 4, whiteSpace: "nowrap" }}
                                 >
                                   {student.student_username} · Joined {student.admission_date || "—"}
                                 </div>
@@ -2437,9 +2438,7 @@ export default function TeacherReportsPage() {
                                         | "Mathematics"
                                     )
                                   }
-                                  style={
-                                    styles.subjectSelect
-                                  }
+                                  style={{ ...styles.subjectSelect, width: "100%", minWidth: "120px", padding: "6px", fontSize: "11px" }}
                                 >
                                   <option value="English">
                                     English
@@ -2481,6 +2480,10 @@ export default function TeacherReportsPage() {
                                   }
                                   style={{
                                     ...styles.subjectSelect,
+                                    width: "100%",
+                                    minWidth: "120px",
+                                    padding: "6px",
+                                    fontSize: "11px",
                                     color:
                                       mark?.attendanceStatus ===
                                       "ABSENT"
