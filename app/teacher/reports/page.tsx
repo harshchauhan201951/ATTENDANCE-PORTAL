@@ -13,7 +13,7 @@ import jsPDF from "jspdf";
 import { downloadPdfFile } from "../../../lib/download-pdf";
 import { downloadPdfPagesAsImages } from "../../../lib/academy-report-export";
 import { isOnOrAfterAdmission, isStudentRecordVisibleOnDate } from "../../../lib/admission-date";
-import { getTeacherFeePdfLocks, useHindiPdfFont } from "../../../lib/teacher-fee-pdf-lock";
+import { useHindiPdfFont, type TeacherFeePdfLock } from "../../../lib/teacher-fee-pdf-lock";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -1432,7 +1432,17 @@ export default function TeacherReportsPage() {
       if (!rows.length) throw new Error("Is test ke saved results nahi mile.");
 
       const studentIds = Array.from(new Set(rows.map((item) => Number(item.student_id))));
-      const feeLocks = await getTeacherFeePdfLocks(supabase, studentIds);
+      const teacherId = Number(localStorage.getItem("attendance_teacher_id") || localStorage.getItem("teacherId") || localStorage.getItem("teacher_id") || "0");
+      if (!Number.isInteger(teacherId) || teacherId <= 0) throw new Error("शिक्षक लॉगिन की जाँच नहीं हो सकी। कृपया दोबारा लॉगिन करें।");
+      const feeResponse = await fetch("/api/teacher/reports/fee-locks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ teacherId, studentIds, assessmentDate: testDateValue }),
+      });
+      const feePayload = await feeResponse.json();
+      if (!feeResponse.ok || !feePayload.success || !feePayload.locks) throw new Error(feePayload.error || "फीस की स्थिति सत्यापित नहीं हो सकी।");
+      const feeLocks = new Map<number, TeacherFeePdfLock>(Object.entries(feePayload.locks).map(([id, lock]) => [Number(id), lock as TeacherFeePdfLock]));
 
       const doc = new jsPDF({ unit: "mm", format: "a4" });
       if (Array.from(feeLocks.values()).some((lock) => lock.locked)) await useHindiPdfFont(doc);

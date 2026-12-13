@@ -112,6 +112,27 @@ export function isFeePeriodOnOrAfterAdmission(
   return `${y}-${String(m).padStart(2, "0")}` >= admission.slice(0, 7);
 }
 
+/** Matches the due-date rule shown in the teacher Fees module: same admission day in the following month. */
+export function getStudentFeeDueDate(
+  admissionDate: string | null | undefined,
+  admissionHistory: AdmissionHistoryEntry[] | null | undefined,
+  year: number | string | null | undefined,
+  month: number | string | null | undefined,
+): string | null {
+  const initialAdmission = Array.isArray(admissionHistory)
+    ? admissionHistory.find((entry) => /initial\s+admission/i.test(String(entry?.type || "")) && entry.date)?.date
+    : null;
+  const admission = normalizeDate(initialAdmission || admissionDate);
+  const y = Number(year);
+  const m = Number(month);
+  if (!admission || !Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) return null;
+  const admissionDay = Number(admission.slice(8, 10));
+  const dueMonth = m === 12 ? 1 : m + 1;
+  const dueYear = y + (m === 12 ? 1 : 0);
+  const lastDay = new Date(Date.UTC(dueYear, dueMonth, 0)).getUTCDate();
+  return `${dueYear}-${String(dueMonth).padStart(2, "0")}-${String(Math.min(admissionDay, lastDay)).padStart(2, "0")}`;
+}
+
 function normalizeDate(value: string | null | undefined): string | null {
   if (!value) return null;
   const text = String(value).trim();

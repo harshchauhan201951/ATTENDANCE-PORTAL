@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type jsPDF from "jspdf";
 import { getFeeAmounts } from "./fee-amounts";
-import { isStudentFeePeriodVisible } from "./admission-date";
+import { getStudentFeeDueDate, isStudentFeePeriodVisible } from "./admission-date";
 
 export type TeacherFeePdfLock = {
   locked: boolean;
@@ -14,23 +14,19 @@ export type TeacherFeePdfLock = {
 
 const MONTHS_HI = ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"];
 
-export async function getTeacherFeePdfLocks(client: SupabaseClient, studentIds: number[]) {
+export function buildTeacherFeePdfLocks(studentIds: number[], feeRows: any[], studentRows: any[], assessmentDate?: string) {
   const ids = Array.from(new Set(studentIds.map(Number).filter((id) => Number.isInteger(id) && id > 0)));
   const locks = new Map<number, TeacherFeePdfLock>();
   if (!ids.length) return locks;
-  const [{ data, error }, { data: students, error: studentError }] = await Promise.all([
-    client.from("fees").select("student_id,month,year,status,amount,dues_amount").in("student_id", ids),
-    client.from("students").select("id,admission_date,admission_history").in("id", ids),
-  ]);
-  if (error) throw new Error(`Fee status check failed: ${error.message}`);
-  if (studentError) throw new Error(`Student admission date check failed: ${studentError.message}`);
-  const studentById = new Map((students || []).map((student: any) => [Number(student.id), student]));
+  const studentById = new Map(studentRows.map((student: any) => [Number(student.id), student]));
   const grouped = new Map<number, { pending: boolean; dues: boolean; months: Set<string> }>();
-  for (const fee of data || []) {
+  for (const fee of feeRows) {
     const id = Number(fee.student_id);
     const student = studentById.get(id);
     const periodApplies = !student || isStudentFeePeriodVisible(student.admission_date, student.admission_history, fee.year, fee.month);
     if (!periodApplies) continue;
+    const feeDueDate = student ? getStudentFeeDueDate(student.admission_date, student.admission_history, fee.year, fee.month) : null;
+    if (assessmentDate && feeDueDate && feeDueDate > assessmentDate.slice(0, 10)) continue;
     const status = String(fee.status || "").trim().toUpperCase();
     const pending = status === "PENDING";
     const dueAmount = getFeeAmounts(fee).dues;
@@ -53,6 +49,18 @@ export async function getTeacherFeePdfLocks(client: SupabaseClient, studentIds: 
     locks.set(id, { locked: true, pending: record.pending, dues: record.dues, months, message: `${reason}${months.length ? ` (${months.join(", ")})` : ""}।`, shortStatus });
   }
   return locks;
+}
+
+export async function getTeacherFeePdfLocks(client: SupabaseClient, studentIds: number[], assessmentDate?: string) {
+  const ids = Array.from(new Set(studentIds.map(Number).filter((id) => Number.isInteger(id) && id > 0)));
+  if (!ids.length) return new Map<number, TeacherFeePdfLock>();
+  const [{ data, error }, { data: students, error: studentError }] = await Promise.all([
+    client.from("fees").select("student_id,month,year,status,amount,dues_amount").in("student_id", ids),
+    client.from("students").select("id,admission_date,admission_history").in("id", ids),
+  ]);
+  if (error) throw new Error(`Fee status check failed: ${error.message}`);
+  if (studentError) throw new Error(`Student admission date check failed: ${studentError.message}`);
+  return buildTeacherFeePdfLocks(ids, data || [], students || [], assessmentDate);
 }
 
 /** Register the bundled Devanagari font on a jsPDF document for Hindi lock notices. */
