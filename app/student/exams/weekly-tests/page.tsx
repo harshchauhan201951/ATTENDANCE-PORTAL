@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../../../lib/supabase";
 import { isOnOrAfterAdmission } from "../../../../lib/admission-date";
+import { formatFeeMonth, getStudentFeeLockedMonths, resultMonthKey } from "../../../../lib/student-fee-result-lock";
 
 type WeeklyRecord = {
   id: number;
@@ -26,6 +27,8 @@ export default function StudentWeeklyTestsPage() {
   const [subject, setSubject] = useState("All");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [feeLockedMonths, setFeeLockedMonths] = useState<string[]>([]);
+  const [demoPreview, setDemoPreview] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -33,6 +36,13 @@ export default function StudentWeeklyTestsPage() {
       setLoading(true);
       setError("");
       try {
+        if (process.env.NODE_ENV === "development" && new URLSearchParams(window.location.search).get("preview") === "fee-results-lock") {
+          setDemoPreview(true);
+          setStudentName("Sample Student");
+          setTests([]);
+          setFeeLockedMonths(["2026-12"]);
+          return;
+        }
         const username = localStorage.getItem("studentUsername") || localStorage.getItem("student_username") || "";
         const rawId = localStorage.getItem("studentId") || localStorage.getItem("attendance_student_id") || localStorage.getItem("student_id") || "";
         let studentQuery = supabase.from("students").select("id,student_name,student_username,admission_date");
@@ -51,6 +61,10 @@ export default function StudentWeeklyTestsPage() {
           .order("id", { ascending: false })
           .limit(200);
         if (assessmentError) throw assessmentError;
+        const lockedMonths = await getStudentFeeLockedMonths(supabase, Number(student.id));
+        const lockedInResult = new Set([...lockedMonths].filter((monthKey) =>
+          (data || []).some((record: any) => resultMonthKey(record.test_date) === monthKey)
+        ));
 
         const weeklyRecords = (data || []).filter((record: any) => {
           const [year, month, day] = String(record.test_date || "").slice(0, 10).split("-").map(Number);
@@ -61,7 +75,8 @@ export default function StudentWeeklyTestsPage() {
 
         if (active) {
           setStudentName(student.student_name || student.student_username || "Student");
-          setTests(weeklyRecords);
+          setFeeLockedMonths([...lockedInResult]);
+          setTests(weeklyRecords.filter((record) => !lockedInResult.has(resultMonthKey(record.test_date))));
         }
       } catch (loadError) {
         if (active) setError(loadError instanceof Error ? loadError.message : "Weekly test reports could not be loaded.");
@@ -86,7 +101,7 @@ export default function StudentWeeklyTestsPage() {
       <header className="student-weekly-report-hero">
         <span>EXAMS · SATURDAY TESTS</span>
         <h1>Weekly Test Reports</h1>
-        <p>{studentName} · Your newest saved weekly test appears first.</p>
+        <p>{demoPreview ? `${studentName} · केवल डेमो, असली रिकॉर्ड नहीं बदले (Demo only; no real records changed).` : `${studentName} · Your newest saved weekly test appears first.`}</p>
       </header>
 
       {error && <div className="student-weekly-report-error" role="alert">{error}</div>}
@@ -108,8 +123,14 @@ export default function StudentWeeklyTestsPage() {
           </label>
         </div>
 
+        {feeLockedMonths.length > 0 && <div role="status" style={{ margin: "12px 16px", padding: "14px 16px", border: "1px solid #f0cf86", borderRadius: 14, background: "linear-gradient(135deg,#fff8e7,#fff1cd)", color: "#67420b" }}>
+          <strong style={{ display: "block", fontSize: 14 }}>🔒 नतीजे लॉक रहेंगे (Results will remain locked)</strong>
+          <span style={{ display: "block", marginTop: 5, fontSize: 12, lineHeight: 1.5 }}>{feeLockedMonths.map(formatFeeMonth).join(", ")} तक की बकाया फीस जमा होने तक संबंधित शनिवार टेस्ट के नतीजे नहीं दिखेंगे (Saturday test results will remain locked until fees due through each listed month are paid).</span>
+          <Link href="/student/fees" style={{ display: "inline-flex", marginTop: 9, padding: "8px 12px", borderRadius: 9, background: "#8b5a11", color: "#fff", fontWeight: 800, textDecoration: "none" }}>बकाया फीस देखें (View pending fees)</Link>
+        </div>}
+
         {!loading && !error && !visibleTests.length ? (
-          <div className="student-weekly-report-empty"><span>📝</span><strong>No weekly test reports yet</strong><p>Your Saturday test results will show up here once they are saved.</p></div>
+          <div className="student-weekly-report-empty"><span>📝</span><strong>{feeLockedMonths.length ? "इस महीने तक की बकाया फीस जमा होने तक नतीजे नहीं दिखेंगे (Results will remain locked until fees due through this month are paid)" : "No weekly test reports yet"}</strong><p>{feeLockedMonths.length ? "इस महीने तक की बकाया फीस जमा होने तक टेस्ट नतीजे नहीं दिखेंगे (Test results will remain locked until fees due through this month are paid)." : "Your Saturday test results will show up here once they are saved."}</p></div>
         ) : (
           <div className="student-weekly-report-list">
             {visibleTests.map((test, index) => {

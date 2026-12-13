@@ -11,6 +11,7 @@ import {
 } from "next/navigation";
 import { supabase } from "../../../../lib/supabase";
 import { isStudentEligibleForDate } from "../../../../lib/admission-date";
+import { formatFeeMonth, getStudentFeeLockedMonths, resultMonthKey } from "../../../../lib/student-fee-result-lock";
 
 type Quiz = {
   id: number;
@@ -388,6 +389,7 @@ function ResultsContent() {
 
   const [error, setError] =
     useState("");
+  const [feeLockedMonths, setFeeLockedMonths] = useState<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -397,23 +399,35 @@ function ResultsContent() {
       setError("");
 
       try {
+        if (process.env.NODE_ENV === "development" && new URLSearchParams(window.location.search).get("preview") === "fee-results-lock") {
+          setStudentName("Sample Student");
+          setFeeLockedMonths(["2026-12"]);
+          setResults([]);
+          setLoading(false);
+          return;
+        }
         const student =
           await getStudent();
 
         if (cancelled) {
           return;
         }
+        const feeLockedMonths = await getStudentFeeLockedMonths(supabase, student.id);
+        if (cancelled) return;
+        setFeeLockedMonths([...feeLockedMonths]);
 
         if (isDetail) {
           await loadSingleResult(
             student.id,
             parsedQuizId,
-            parsedResultId
+            parsedResultId,
+            feeLockedMonths
           );
         } else {
           await loadAllResults(
             student.id,
-            student.className
+            student.className,
+            feeLockedMonths
           );
         }
 
@@ -679,7 +693,8 @@ function ResultsContent() {
 
   async function loadAllResults(
     studentId: number,
-    currentClass: string
+    currentClass: string,
+    feeLockedMonths: Set<string>
   ) {
     const {
       data: resultData,
@@ -795,6 +810,12 @@ function ResultsContent() {
           return true;
         });
 
+    const lockedMonthsWithResults = [...feeLockedMonths].filter((monthKey) =>
+      combinedBeforeCleanup.some((item) => resultMonthKey(item.quiz?.scheduled_date) === monthKey)
+    );
+    setFeeLockedMonths(lockedMonthsWithResults);
+    const visibleResults = combinedBeforeCleanup.filter((item) => !feeLockedMonths.has(resultMonthKey(item.quiz?.scheduled_date)));
+
     /*
      * ---------------------------------------------------------
      * AUTO-FINALIZE OLD EXPIRED ATTEMPTS
@@ -803,7 +824,7 @@ function ResultsContent() {
     let changed = false;
 
     for (
-      const item of combinedBeforeCleanup
+      const item of visibleResults
     ) {
       if (
         isAttemptExpired(
@@ -872,13 +893,13 @@ function ResultsContent() {
               return hasFinalResultStatus(item);
             });
 
-        setResults(refreshedCombined.filter((item) => !offlineOnly || isOfflineTestQuiz(item.quiz)));
+        setResults(refreshedCombined.filter((item) => !feeLockedMonths.has(resultMonthKey(item.quiz?.scheduled_date)) && (!offlineOnly || isOfflineTestQuiz(item.quiz))));
 
         return;
       }
     }
 
-    setResults(combinedBeforeCleanup.filter((item) => hasFinalResultStatus(item) && (!offlineOnly || isOfflineTestQuiz(item.quiz))));
+    setResults(visibleResults.filter((item) => hasFinalResultStatus(item) && (!offlineOnly || isOfflineTestQuiz(item.quiz))));
   }
 
   function hasFinalResultStatus(item: ResultItem): boolean {
@@ -890,7 +911,8 @@ function ResultsContent() {
   async function loadSingleResult(
     studentId: number,
     quizId: number,
-    resultId: number | null
+    resultId: number | null,
+    feeLockedMonths: Set<string>
   ) {
     const {
       data: quizData,
@@ -920,6 +942,11 @@ function ResultsContent() {
 
     const quiz =
       quizData as Quiz;
+
+    const quizMonth = resultMonthKey(quiz.scheduled_date);
+    if (feeLockedMonths.has(quizMonth)) {
+      throw new Error(`🔒 ${formatFeeMonth(quizMonth)} के क्विज़ नतीजे इस महीने तक की बकाया फीस जमा होने तक नहीं दिखेंगे (${formatFeeMonth(quizMonth)} quiz results will remain locked until fees due through this month are paid).`);
+    }
 
     const { data: studentMeta, error: studentMetaError } = await supabase
       .from("students")
@@ -1196,6 +1223,8 @@ function ResultsContent() {
             {error}
           </p>
 
+          {error.startsWith("🔒") && <button onClick={() => router.push("/student/fees")} className="mt-5 rounded-xl bg-amber-500 px-6 py-3 font-black text-slate-950 hover:bg-amber-400">बकाया फीस देखें (VIEW PENDING FEES)</button>}
+
           <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
 
             <button
@@ -1285,6 +1314,7 @@ function ResultsContent() {
                   </strong>
                 </p>
               )}
+              {feeLockedMonths.length > 0 && <div role="status" className="mt-5 rounded-2xl border border-amber-300/30 bg-amber-300/10 p-4 text-amber-100"><strong className="block text-sm">🔒 क्विज़ नतीजे लॉक रहेंगे (Quiz results will remain locked)</strong><p className="mt-1 text-xs leading-5 text-amber-50/80">{feeLockedMonths.map(formatFeeMonth).join(", ")} तक की बकाया फीस जमा होने तक संबंधित क्विज़ नतीजे नहीं दिखेंगे (Quiz results will remain locked until fees due through each listed month are paid).</p><button onClick={() => router.push("/student/fees")} className="mt-3 rounded-lg bg-amber-300 px-4 py-2 text-xs font-black text-slate-950">बकाया फीस देखें (VIEW PENDING FEES)</button></div>}
             </div>
 
             {results.length === 0 ? (
@@ -1295,11 +1325,11 @@ function ResultsContent() {
                 </div>
 
                 <h3 className="mt-5 text-xl font-black">
-                  {offlineOnly ? "No Offline Quiz Results Yet" : "No Quiz Results Yet"}
+                  {feeLockedMonths.length ? "इस महीने तक की बकाया फीस जमा होने तक नतीजे नहीं दिखेंगे (Results will remain locked until fees due through this month are paid)" : offlineOnly ? "No Offline Quiz Results Yet" : "No Quiz Results Yet"}
                 </h3>
 
                 <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-slate-400">
-                  {offlineOnly ? "Your teacher’s saved offline test marks will appear here." : "Your marks will appear here automatically after you complete and submit a quiz."}
+                  {feeLockedMonths.length ? "इस महीने तक की बकाया फीस जमा होने तक क्विज़ नतीजे नहीं दिखेंगे (Quiz results will remain locked until fees due through this month are paid)." : offlineOnly ? "Your teacher’s saved offline test marks will appear here." : "Your marks will appear here automatically after you complete and submit a quiz."}
                 </p>
 
                 <button

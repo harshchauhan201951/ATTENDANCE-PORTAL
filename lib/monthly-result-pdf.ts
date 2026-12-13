@@ -14,7 +14,11 @@ function dateLabel(value: string) {
 }
 
 /** Shared premium monthly-result statement used by teacher and student downloads. */
-export function buildMonthlyResultPdf(snapshot: MonthlyResultSnapshot, paperPhotos: Array<{ name: string; dataUrl: string }> = []) {
+export function buildMonthlyResultPdf(
+  snapshot: MonthlyResultSnapshot,
+  paperPhotos: Array<{ name: string; dataUrl: string }> = [],
+  options: { feePending?: boolean } = {},
+) {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const width = doc.internal.pageSize.getWidth();
   const height = doc.internal.pageSize.getHeight();
@@ -119,6 +123,21 @@ export function buildMonthlyResultPdf(snapshot: MonthlyResultSnapshot, paperPhot
     y += 7;
   }
   y += 4;
+
+  if (options.feePending) {
+    sectionTitle("Fee Status · Pending");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(180, 55, 64);
+    doc.text(`Fees for ${snapshot.monthLabel} have not been paid.`, left + 2, y);
+    y += 7;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED);
+    doc.text("Marks, result details and paper photos are hidden until the fee is paid. Download the report again after payment to view them.", left + 2, y, { maxWidth: right - left - 4 });
+    footer();
+    return doc;
+  }
 
   const table = (title: string, rows: Array<{ name: string; subject?: string; date: string; obtained: number; total: number; percentage: number }>) => {
     sectionTitle(title);

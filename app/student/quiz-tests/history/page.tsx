@@ -9,6 +9,7 @@ import {
 import { useRouter } from "next/navigation";
 import { supabase } from "../../../../lib/supabase";
 import { isStudentEligibleForDate } from "../../../../lib/admission-date";
+import { formatFeeMonth, getStudentFeeLockedMonths, resultMonthKey } from "../../../../lib/student-fee-result-lock";
 import StudentExportOptions from "../../_components/student-export-options";
 
 type Quiz = {
@@ -293,6 +294,7 @@ export default function StudentQuizHistoryPage() {
 
   const [studentName, setStudentName] =
     useState("");
+  const [feeLockedMonths, setFeeLockedMonths] = useState<string[]>([]);
 
   const [loading, setLoading] =
     useState(true);
@@ -556,6 +558,7 @@ export default function StudentQuizHistoryPage() {
 
         const quizzes =
           (quizRows || []) as Quiz[];
+        const outstandingMonths = await getStudentFeeLockedMonths(supabase, Number(studentId));
 
         const quizMap = new Map<
           string,
@@ -583,6 +586,9 @@ export default function StudentQuizHistoryPage() {
           if (!isStudentEligibleForDate(studentRecord.admission_date, studentRecord.admission_history, quiz.scheduled_date, studentRecord.is_active)) {
             continue;
           }
+          if (outstandingMonths.has(resultMonthKey(quiz.scheduled_date))) {
+            continue;
+          }
 
           if (
             resolvedClass &&
@@ -599,6 +605,10 @@ export default function StudentQuizHistoryPage() {
             quiz,
           });
         }
+
+        setFeeLockedMonths([...outstandingMonths].filter((monthKey) =>
+          results.some((result) => quizMap.get(String(result.quiz_id)) && resultMonthKey(quizMap.get(String(result.quiz_id))?.scheduled_date) === monthKey)
+        ));
 
         items.sort((a, b) => {
           const aDate = new Date(
@@ -730,6 +740,7 @@ export default function StudentQuizHistoryPage() {
                   Class {studentClass}
                 </div>
               )}
+              {feeLockedMonths.length > 0 && <div role="status" className="mt-4 rounded-2xl border border-amber-300/30 bg-amber-300/10 p-4 text-amber-100"><strong>🔒 क्विज़ के नतीजे लॉक रहेंगे (Quiz results will remain locked)</strong><p className="mt-1 text-xs leading-5">{feeLockedMonths.map(formatFeeMonth).join(", ")} तक की बकाया फीस जमा होने तक संबंधित क्विज़ नतीजे और डाउनलोड उपलब्ध नहीं होंगे (Quiz results and downloads for each month will remain locked until fees due through that month are paid).</p></div>}
               <div className="mt-4">
                 <StudentExportOptions
                   title="Quiz History"

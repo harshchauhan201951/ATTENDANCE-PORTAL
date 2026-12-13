@@ -203,6 +203,8 @@ export default function TeacherAttendancePage() {
     }
     setSaving(true);
     setMessage("");
+    const saveAbortController = new AbortController();
+    const saveTimeout = window.setTimeout(() => saveAbortController.abort(), 30000);
     try {
       const teacherId = Number(localStorage.getItem("attendance_teacher_id") || "0");
       const rows = dateDrafts.map(([key, status]) => ({
@@ -211,7 +213,10 @@ export default function TeacherAttendancePage() {
         status,
         marked_by_teacher_id: teacherId,
       }));
-      const { error } = await supabase.from("attendance").upsert(rows, { onConflict: "student_id,attendance_date" });
+      const { data: savedRows, error } = await supabase
+        .from("attendance")
+        .upsert(rows, { onConflict: "student_id,attendance_date" })
+        .select("id, student_id, attendance_date, status");
       if (error) throw new Error(error.message);
       const changedRows = rows.filter((row) => {
         const previous = attendance.find((record) => record.student_id === row.student_id && record.attendance_date === selectedDate);
@@ -242,11 +247,21 @@ export default function TeacherAttendancePage() {
         dateDrafts.forEach(([key]) => delete next[key]);
         return next;
       });
-      await loadData();
+      if (savedRows?.length) {
+        const savedStudentIds = new Set(savedRows.map((row) => Number(row.student_id)));
+        setAttendance((current) => [
+          ...current.filter((record) => !(record.attendance_date === selectedDate && savedStudentIds.has(Number(record.student_id)))),
+          ...savedRows,
+        ]);
+      }
       setMessage(`Attendance saved for ${formatDate(selectedDate)}.`);
     } catch (error) {
-      setMessage(error instanceof Error ? `Unable to save attendance: ${error.message}` : "Unable to save attendance.");
+      const message = error instanceof Error ? error.message : "Unable to save attendance.";
+      setMessage(saveAbortController.signal.aborted
+        ? "Attendance save timed out. Check your network and try again."
+        : `Unable to save attendance: ${message}`);
     } finally {
+      window.clearTimeout(saveTimeout);
       setSaving(false);
     }
   }

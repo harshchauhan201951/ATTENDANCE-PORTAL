@@ -194,10 +194,10 @@ export function getStudentCalendarEvent(date: Date): CalendarEvent | null {
   if (monthlyEvent) return monthlyEvent;
 
   const day = date.getDay();
-  if (key >= "2026-08-30" && day === 0) {
+  if (key >= "2026-08-30" && key < "2026-12-13" && day === 0) {
     return { date: key, title: "Sunday Class", type: "class", description: "Regular Sunday class." };
   }
-  if (key >= "2026-08-31" && day === 1) {
+  if (key >= "2026-08-31" && key < "2026-12-14" && day === 1) {
     return { date: key, title: "Monday Off", type: "holiday", description: "Weekly tuition holiday." };
   }
   if (day === 0) {
@@ -216,7 +216,7 @@ export function getStudentCalendarEvents(date: Date): CalendarEvent[] {
 
   const events = [primary];
   const key = dateKey(date);
-  const isMondayOff = key >= "2026-08-31" && date.getDay() === 1;
+  const isMondayOff = key >= "2026-08-31" && key < "2026-12-14" && date.getDay() === 1;
   if (isMondayOff && primary.title === "Monthly Result") {
     events.push({
       date: key,

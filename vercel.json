@@ -17,6 +17,10 @@
       "schedule": "30 11 * * *"
     },
     {
+      "path": "/api/cron/saturday-test-reminder",
+      "schedule": "30 4 * * 6"
+    },
+    {
       "path": "/api/cron/festival-wishes",
       "schedule": "30 3 * * *"
     },

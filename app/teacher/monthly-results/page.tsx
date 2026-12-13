@@ -81,6 +81,19 @@ function defaultFutureReleaseInput(testDate: string) {
 function cutoffDate(value: string) {
   return String(value || "").slice(0, 10);
 }
+async function getPendingFeeStudentIds(monthKey: string, studentIds: number[]) {
+  const [year, month] = monthKey.split("-").map(Number);
+  if (!year || month < 1 || month > 12 || !studentIds.length) return new Set<number>();
+  const { data, error } = await supabase.from("fees")
+    .select("student_id,status,amount,dues_amount")
+    .eq("year", year).eq("month", month).in("student_id", studentIds);
+  if (error) throw new Error(`Could not check fee status for ${monthLabelFromKey(monthKey)}: ${error.message}`);
+  return new Set((data || []).filter((fee: any) => {
+    const status = String(fee.status || "").trim().toUpperCase();
+    const dues = Number(fee.dues_amount ?? (status === "PENDING" ? fee.amount : 0));
+    return Number.isFinite(dues) && dues > 0;
+  }).map((fee: any) => Number(fee.student_id)));
+}
 
 export default function MonthlyResultsPage() {
   const [monthKey, setMonthKey] = useState(currentMonth());
@@ -709,9 +722,10 @@ export default function MonthlyResultsPage() {
   }
 
 
-  function downloadPdf(snapshot: MonthlyResultSnapshot) {
+  async function downloadPdf(snapshot: MonthlyResultSnapshot) {
     try {
-      const doc = buildMonthlyResultPdf(snapshot);
+      const pendingFeeStudents = await getPendingFeeStudentIds(snapshot.monthKey, [Number(snapshot.student.id)]);
+      const doc = buildMonthlyResultPdf(snapshot, [], { feePending: pendingFeeStudents.has(Number(snapshot.student.id)) });
       downloadPdfFile(doc, "RACER_ACADEMY_" + snapshot.student.name.replace(/[^a-z0-9]+/gi,"_") + "_" + snapshot.monthKey + "_MONTHLY_RESULT.pdf");
     } catch (e) {
       setError(e instanceof Error ? "PDF download failed: " + e.message : "PDF download failed.");
@@ -725,6 +739,7 @@ export default function MonthlyResultsPage() {
       const pageWidth = doc.internal.pageSize.getWidth();
       const pageHeight = doc.internal.pageSize.getHeight();
       const margin = 15;
+      const pendingFeeStudents = await getPendingFeeStudentIds(archiveMonthKey, archiveResults.map((snapshot) => Number(snapshot.student.id)));
       const addPageHeading = (heading: string, subtitle: string) => {
         doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.setTextColor(18, 34, 58); doc.text("RACER ACADEMY", margin, 18);
         doc.setFontSize(11); doc.text(heading, margin, 29);
@@ -738,7 +753,7 @@ export default function MonthlyResultsPage() {
         const payload = await response.json();
         if (!response.ok || !payload.success) throw new Error(payload.error || "Could not load saved paper photos.");
         const rawPhotos = Object.entries(payload.photosByStudent || {}).flatMap(([studentId, photos]) =>
-          (photos as Array<{ name: string; signedUrl: string }>).filter((photo) => photo.signedUrl).map((photo) => ({ studentId: Number(studentId), ...photo }))
+          pendingFeeStudents.has(Number(studentId)) ? [] : (photos as Array<{ name: string; signedUrl: string }>).filter((photo) => photo.signedUrl).map((photo) => ({ studentId: Number(studentId), ...photo }))
         );
         const prepared: typeof rawPhotos = [];
         let photoCursor = 0;
@@ -759,10 +774,16 @@ export default function MonthlyResultsPage() {
       }
       for (let studentIndex = 0; studentIndex < archiveResults.length; studentIndex++) {
         const snapshot = archiveResults[studentIndex];
+        const feePending = pendingFeeStudents.has(Number(snapshot.student.id));
         addPageHeading("Monthly MahaTest · Overall Student Results", `${snapshot.monthLabel} · ${snapshot.student.name} · ${snapshot.student.className || "Class not set"}`);
         doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(18, 34, 58); doc.text(snapshot.student.name, margin, 53);
         doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(65, 80, 100);
-        const rows = [
+        const rows = feePending ? [
+          `Student ID: ${snapshot.student.id}    Father / Guardian: ${snapshot.student.fatherName || "—"}`,
+          `FEE STATUS: PENDING · ${snapshot.monthLabel}`,
+          "Marks, result details and paper photos are hidden until fees are paid.",
+          "Download the report again after payment to view the results.",
+        ] : [
           `Student ID: ${snapshot.student.id}    Father / Guardian: ${snapshot.student.fatherName || "—"}`,
           `Quiz: ${snapshot.totals.quizObtained}/${snapshot.totals.quizTotal} (${snapshot.quizzes.length} entries)`,
           `Saturday weekly tests: ${snapshot.totals.weeklyObtained}/${snapshot.totals.weeklyTotal} (${snapshot.weeklyTests.length} entries)`,
@@ -770,14 +791,17 @@ export default function MonthlyResultsPage() {
           `Grand total: ${snapshot.totals.grandObtained}/${snapshot.totals.grandTotal}    Percentage: ${snapshot.totals.percentage.toFixed(2)}%    Status: ${snapshot.totals.status}`,
           `Teacher remarks: ${snapshot.mahaTest.remarks || "—"}`,
         ];
+        if (feePending) doc.setTextColor(180, 55, 64);
         rows.forEach((line, index) => doc.text(line, margin, 66 + index * 9, { maxWidth: pageWidth - margin * 2 }));
-        doc.setDrawColor(222, 229, 238); doc.line(margin, 125, pageWidth - margin, 125);
-        doc.setFontSize(8); doc.setTextColor(90, 105, 125); doc.text("Quiz entries", margin, 135);
-        doc.text(snapshot.quizzes.length ? snapshot.quizzes.map((entry) => `${entry.title} (${entry.date}): ${entry.obtained}/${entry.total}`).join(" · ") : "None", margin, 142, { maxWidth: pageWidth - margin * 2 });
-        doc.text("Saturday weekly test entries", margin, 162);
-        doc.text(snapshot.weeklyTests.length ? snapshot.weeklyTests.map((entry) => `${entry.name} (${entry.date}): ${entry.obtained}/${entry.total}`).join(" · ") : "None", margin, 169, { maxWidth: pageWidth - margin * 2 });
+        if (!feePending) {
+          doc.setDrawColor(222, 229, 238); doc.line(margin, 125, pageWidth - margin, 125);
+          doc.setFontSize(8); doc.setTextColor(90, 105, 125); doc.text("Quiz entries", margin, 135);
+          doc.text(snapshot.quizzes.length ? snapshot.quizzes.map((entry) => `${entry.title} (${entry.date}): ${entry.obtained}/${entry.total}`).join(" · ") : "None", margin, 142, { maxWidth: pageWidth - margin * 2 });
+          doc.text("Saturday weekly test entries", margin, 162);
+          doc.text(snapshot.weeklyTests.length ? snapshot.weeklyTests.map((entry) => `${entry.name} (${entry.date}): ${entry.obtained}/${entry.total}`).join(" · ") : "None", margin, 169, { maxWidth: pageWidth - margin * 2 });
+        }
 
-        if (withPhotos) {
+        if (withPhotos && !feePending) {
           const photos = photosByStudent[Number(snapshot.student.id)] || [];
           for (let photoIndex = 0; photoIndex < photos.length; photoIndex++) {
             doc.addPage();
@@ -802,7 +826,8 @@ export default function MonthlyResultsPage() {
       const fileName = `RACER_ACADEMY_${archiveMonthKey}_OVERALL_MONTHLY_RESULT${withPhotos ? "_WITH_PHOTOS" : ""}.pdf`;
       if (asImages) await downloadPdfPagesAsImages(doc, fileName);
       else downloadPdfFile(doc, fileName);
-      setArchiveNotice(asImages ? "Overall report images downloaded as a ZIP of PNG pages, with the academy signature and official seal." : withPhotos ? skippedPhotoCount ? `Overall PDF downloaded. ${skippedPhotoCount} unreadable photo${skippedPhotoCount === 1 ? " was" : "s were"} skipped; other student photos are included.` : "Overall PDF with student paper photos downloaded." : "Overall PDF without photos downloaded.");
+      const feeLockSummary = pendingFeeStudents.size ? ` ${pendingFeeStudents.size} student report${pendingFeeStudents.size === 1 ? " is" : "s are"} marked fee pending; their marks and paper photos are hidden.` : "";
+      setArchiveNotice((asImages ? "Overall report images downloaded as a ZIP of PNG pages." : withPhotos ? skippedPhotoCount ? `Overall PDF downloaded. ${skippedPhotoCount} unreadable photo${skippedPhotoCount === 1 ? " was" : "s were"} skipped.` : "Overall PDF with student paper photos downloaded." : "Overall PDF without photos downloaded.") + feeLockSummary);
     } catch (e) { setArchiveError(e instanceof Error ? e.message : "Overall PDF could not be prepared."); }
     finally { setArchiveExporting(""); }
   }

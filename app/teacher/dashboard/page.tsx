@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import TeacherNotificationsBell from "../../components/TeacherNotificationsBell";
@@ -24,7 +25,6 @@ const menuItems = [
   ["Calendar", "/teacher/calendar", "calendar"],
   ["Reports", "/teacher/reports", "reports"],
   ["Fees", "/teacher/fees", "fees"],
-  ["Payments", "/teacher/payments", "payments"],
   ["Attendance Fee Calculator", "/teacher/finance/attendance-calculator", "calculator"],
   ["Homework", "/teacher/homework", "homework"],
   ["Study Samagri", "/teacher/study-material", "homework"],
@@ -38,7 +38,6 @@ const menuItems = [
   ["Monthly MahaTest", "/teacher/monthly-results?view=mahatest", "result"],
   ["Quiz Tests", "/teacher/quiz-tests", "quiz"],
   ["Monthly Result", "/teacher/monthly-results", "result"],
-  ["Voice & Call Center", "/teacher/voice-call", "call"],
   ["Teachers", "/teacher/teachers", "teachers"],
   ["Timetable", "/teacher/timetable", "time"],
 ] as const;
@@ -122,8 +121,8 @@ const vipGroups = [
   { title: "Academics", sub: "Classes & learning", paths: ["/teacher/attendance", "/teacher/attendance-history", "/teacher/calendar", "/teacher/timetable", "/teacher/homework", "/teacher/study-material", "/teacher/extra-class", "/teacher/monthly-results"] },
   { title: "Exam Centre", sub: "Tests, MahaTest & quizzes", paths: ["/teacher/reports?section=assessment-create", "/teacher/monthly-results?view=mahatest", "/teacher/quiz-tests"] },
   { title: "Students", sub: "People & communication", paths: ["/teacher/student-directory", "/teacher/login-activity", "/teacher/reports", "/teacher/announcements"] },
-  { title: "Finance", sub: "Fees, payments & attendance billing", paths: ["/teacher/fees", "/teacher/payments", "/teacher/finance/attendance-calculator"] },
-  { title: "Manage", sub: "Account & tools", paths: ["/teacher/voice-call", "/teacher/teachers", "/teacher/profile", "/teacher/settings"] },
+  { title: "Finance", sub: "Fees & attendance billing", paths: ["/teacher/fees", "/teacher/finance/attendance-calculator"] },
+  { title: "Manage", sub: "Account & tools", paths: ["/teacher/teachers", "/teacher/profile", "/teacher/settings"] },
 ];
 const vipTones = ["blue", "violet", "green", "orange", "pink", "cyan"];
 const vipModule = (path: string) => menuItems.find((m) => m[1] === path)!;
@@ -332,10 +331,10 @@ export default function TeacherDashboard() {
                 {group.paths.map((path) => {
                   const m = vipModule(path);
                   return (
-                    <button key={path} type="button" className="vip-td-tile" data-tone={vipTone(path)} onPointerEnter={() => router.prefetch(path)} onFocus={() => router.prefetch(path)} onClick={() => router.push(path)}>
+                    <Link key={path} href={path} prefetch className="vip-td-tile" data-tone={vipTone(path)}>
                       <span className="vip-td-tile-ico"><Icon name={m[2]} size={24} /></span>
                       <span className="vip-td-tile-title">{m[0]}</span>
-                    </button>
+                    </Link>
                   );
                 })}
               </div>

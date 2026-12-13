@@ -717,6 +717,7 @@ function isSundayClassDate(date: Date) {
 
   return (
     key >= "2026-08-30" &&
+    key < "2026-12-13" &&
     isSunday(date)
   );
 }
@@ -726,6 +727,7 @@ function isMondayOffDate(date: Date) {
 
   return (
     key >= "2026-08-31" &&
+    key < "2026-12-14" &&
     isMonday(date)
   );
 }
@@ -854,38 +856,38 @@ export default function TeacherCalendarPage() {
     }
 
     // FROM 30 AUGUST 2026:
-    // Sunday becomes a regular CLASS day.
+    // Sunday was a regular class day through 6 December 2026.
     if (isSundayClassDate(date)) {
       return {
         date: dateKey(date),
         title: "Sunday Class",
         type: "class",
         description:
-          "Sunday classes are open from 30 August 2026 onward.",
+          "Regular Sunday classes ran from 30 August through 6 December 2026.",
       };
     }
 
     // FROM 31 AUGUST 2026:
-    // Every Monday is OFF.
+    // Monday remains OFF through 7 December 2026.
     if (isMondayOffDate(date)) {
       return {
         date: dateKey(date),
         title: "Monday Off",
         type: "holiday",
         description:
-          "Monday is the weekly tuition holiday from 31 August 2026 onward.",
+          "Monday is the weekly tuition holiday through 7 December 2026.",
       };
     }
 
-    // BEFORE 30 AUGUST 2026:
-    // Sundays remain OFF.
+    // Sundays are OFF before 30 August and from 13 December 2026 onward.
     if (isSunday(date)) {
       return {
         date: dateKey(date),
         title: "Sunday Off",
         type: "holiday",
-        description:
-          "Sunday was a weekly tuition holiday before 30 August 2026.",
+        description: dateKey(date) >= "2026-12-13"
+          ? "Sunday is the weekly tuition holiday from 13 December 2026 onward."
+          : "Sunday was a weekly tuition holiday before 30 August 2026.",
       };
     }
 
@@ -965,6 +967,7 @@ export default function TeacherCalendarPage() {
               const recordedExtraCount = extraClassCounts[dateKey(date)] || 0;
               const monthlyTone = monthlyEvent?.title === "Monthly Result" ? "monthly-result" : monthlyEvent ? "monthly-mahatest" : "";
               const sundayClass = isSundayClassDate(date);
+              const sundayOff = isSunday(date) && !sundayClass;
               const mondayOff = isMondayOffDate(date);
               const saturday = isSaturday(date);
               const todayDate = dateKey(date) === dateKey(today);
@@ -972,12 +975,12 @@ export default function TeacherCalendarPage() {
                 <button
                   type="button"
                   key={dateKey(date)}
-                  className={`racer-vip-cal-day ${todayDate ? "today" : ""} ${holiday ? "holiday" : ""} ${birthday ? "birthday-day" : ""} ${sundayClass && !monthlyEvent && !extraClass ? "sunday-class" : ""} ${mondayOff && !holiday && !monthlyEvent && !extraClass ? "monday-off" : ""} ${(saturday || monthlyEvent) && !holiday && !extraClass ? "test" : ""} ${extraClass ? "extra-class-day" : !holiday ? monthlyTone : ""}`}
+                  className={`racer-vip-cal-day ${todayDate ? "today" : ""} ${holiday ? "holiday" : ""} ${birthday ? "birthday-day" : ""} ${sundayClass && !monthlyEvent && !extraClass ? "sunday-class" : ""} ${(mondayOff || sundayOff) && !holiday && !monthlyEvent && !extraClass ? "monday-off" : ""} ${(saturday || monthlyEvent) && !holiday && !extraClass ? "test" : ""} ${extraClass ? "extra-class-day" : !holiday ? monthlyTone : ""}`}
                   style={birthday ? { background: "linear-gradient(145deg,#fff2fb,#f4c9e9)", boxShadow: "inset 0 0 0 2px #c33ba8" } : recordedExtraCount ? { background: "linear-gradient(145deg,#d9fbff,#9ee1e6)", boxShadow: "inset 0 0 0 2px #1596a4" } : monthlyEvent ? { background: monthlyEvent.title === "Monthly Result" ? "linear-gradient(145deg,#e0fbfa,#b8e6ec)" : "linear-gradient(145deg,#fff8e5,#f4d778)", boxShadow: monthlyEvent.title === "Monthly Result" ? "inset 0 0 0 1px #52b8bd" : "inset 0 0 0 1px #d4a72c" } : undefined}
                   onClick={() => info && setSelectedEvent(info)}
                 >
                   <span className="racer-vip-cal-number">{date.getDate()}</span>
-                  {birthday ? <span className="racer-vip-cal-pill birthday-pill">🎂 {birthday.title}</span> : holiday ? <><span className="racer-vip-cal-pill holiday-pill">{holiday.title}</span>{recordedExtraCount > 0 && <span className="racer-vip-cal-pill" style={{ background: "linear-gradient(120deg,#087f8c,#20b9b0)", color: "#fff", border: "1px solid #6ad9d2", whiteSpace: "normal", overflowWrap: "anywhere" }}>✨ EXTRA CLASS ({recordedExtraCount})</span>}</> : monthlyEvent ? <><span className={`racer-vip-cal-pill ${monthlyTone}-pill`} style={monthlyEvent.title === "Monthly Result" ? { background: "linear-gradient(120deg,#075985,#0f8b8d)", color: "#f0ffff", border: "1px solid #70d3d0", boxShadow: "0 2px 6px rgba(7,89,133,.24)", whiteSpace: "normal", overflow: "visible", textOverflow: "clip", overflowWrap: "anywhere" } : { background: "linear-gradient(120deg,#3c176b,#7042b5)", color: "#fff3bd", border: "1px solid #e7bf50", boxShadow: "0 2px 6px rgba(60,23,107,.24)", whiteSpace: "normal", overflow: "visible", textOverflow: "clip", overflowWrap: "anywhere" }}>{monthlyEvent.title === "Monthly Result" ? "📢 Monthly Result" : "⭐ Monthly MahaTest"}</span>{monthlyEvent.title === "Monthly Result" && mondayOff && recordedExtraCount === 0 && <span className="racer-vip-cal-pill off-pill">OFF · Monday</span>}{recordedExtraCount > 0 && <span className="racer-vip-cal-pill" style={{ background: "linear-gradient(120deg,#087f8c,#20b9b0)", color: "#fff", border: "1px solid #6ad9d2", whiteSpace: "normal", overflowWrap: "anywhere" }}>✨ EXTRA CLASS ({recordedExtraCount})</span>}</> : extraClass ? <span className="racer-vip-cal-pill" style={{ background: "linear-gradient(120deg,#087f8c,#20b9b0)", color: "#fff", border: "1px solid #6ad9d2", whiteSpace: "normal", overflowWrap: "anywhere" }}>✨ EXTRA CLASS ({extraClassCounts[dateKey(date)]})</span> : sundayClass ? <span className="racer-vip-cal-pill class-pill">CLASS</span> : mondayOff ? <span className="racer-vip-cal-pill off-pill">OFF</span> : saturday ? <span className="racer-vip-cal-pill test-pill">TEST</span> : <span className="racer-vip-cal-small">Tuition</span>}
+                  {birthday ? <span className="racer-vip-cal-pill birthday-pill">🎂 {birthday.title}</span> : holiday ? <><span className="racer-vip-cal-pill holiday-pill">{holiday.title}</span>{recordedExtraCount > 0 && <span className="racer-vip-cal-pill" style={{ background: "linear-gradient(120deg,#087f8c,#20b9b0)", color: "#fff", border: "1px solid #6ad9d2", whiteSpace: "normal", overflowWrap: "anywhere" }}>✨ EXTRA CLASS ({recordedExtraCount})</span>}</> : monthlyEvent ? <><span className={`racer-vip-cal-pill ${monthlyTone}-pill`} style={monthlyEvent.title === "Monthly Result" ? { background: "linear-gradient(120deg,#075985,#0f8b8d)", color: "#f0ffff", border: "1px solid #70d3d0", boxShadow: "0 2px 6px rgba(7,89,133,.24)", whiteSpace: "normal", overflow: "visible", textOverflow: "clip", overflowWrap: "anywhere" } : { background: "linear-gradient(120deg,#3c176b,#7042b5)", color: "#fff3bd", border: "1px solid #e7bf50", boxShadow: "0 2px 6px rgba(60,23,107,.24)", whiteSpace: "normal", overflow: "visible", textOverflow: "clip", overflowWrap: "anywhere" }}>{monthlyEvent.title === "Monthly Result" ? "📢 Monthly Result" : "⭐ Monthly MahaTest"}</span>{monthlyEvent.title === "Monthly Result" && mondayOff && recordedExtraCount === 0 && <span className="racer-vip-cal-pill off-pill">OFF · Monday</span>}{recordedExtraCount > 0 && <span className="racer-vip-cal-pill" style={{ background: "linear-gradient(120deg,#087f8c,#20b9b0)", color: "#fff", border: "1px solid #6ad9d2", whiteSpace: "normal", overflowWrap: "anywhere" }}>✨ EXTRA CLASS ({recordedExtraCount})</span>}</> : extraClass ? <span className="racer-vip-cal-pill" style={{ background: "linear-gradient(120deg,#087f8c,#20b9b0)", color: "#fff", border: "1px solid #6ad9d2", whiteSpace: "normal", overflowWrap: "anywhere" }}>✨ EXTRA CLASS ({extraClassCounts[dateKey(date)]})</span> : sundayClass ? <span className="racer-vip-cal-pill class-pill">CLASS</span> : sundayOff || mondayOff ? <span className="racer-vip-cal-pill off-pill">OFF</span> : saturday ? <span className="racer-vip-cal-pill test-pill">TEST</span> : <span className="racer-vip-cal-small">Tuition</span>}
                 </button>
               );
             })}
@@ -987,8 +990,8 @@ export default function TeacherCalendarPage() {
             <span><i className="holiday-dot" />Holiday</span>
             <span><i className="birthday-dot" />Birthday</span>
             <span><i className="test-dot" />Weekly Test</span>
-            <span><i className="class-dot" />Sunday Class</span>
-            <span><i className="off-dot" />Monday Off</span>
+            <span><i className="class-dot" />Sunday Class through 6 Dec</span>
+            <span><i className="off-dot" />Monday Off through 7 Dec</span>
           </div>
         </section>
 
@@ -1004,10 +1007,10 @@ export default function TeacherCalendarPage() {
         <section className="racer-vip-calendar-info">
           <div className="racer-vip-info-title">{monthNames[month]} Schedule</div>
           <div className="racer-vip-info-grid">
-            <div><strong>Tuesday - Friday</strong><span>Regular Tuition Classes</span></div>
+            <div><strong>Monday - Friday</strong><span>Regular Tuition Classes from 14 Dec 2026</span></div>
             <div><strong>Saturday</strong><span>Weekly Test</span></div>
-            <div><strong>Sunday</strong><span>Regular Tuition Classes</span></div>
-            <div><strong>Monday</strong><span>Tuition Closed</span></div>
+            <div><strong>Sunday</strong><span>{year < 2026 || (year === 2026 && month < 11) ? "Regular Tuition Classes from 30 Aug" : year === 2026 && month === 11 ? "Classes through 6 Dec · Sunday Off from 13 Dec" : "Sunday Off"}</span></div>
+            <div><strong>Monday</strong><span>{year < 2026 || (year === 2026 && month < 11) ? "Tuition Closed from 31 Aug" : year === 2026 && month === 11 ? "Off through 7 Dec · Regular Classes from 14 Dec" : "Regular Tuition Classes"}</span></div>
           </div>
         </section>
 

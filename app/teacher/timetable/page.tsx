@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
+import { getIndiaDateKey } from "../../../lib/timetable-overrides";
 
 type Timetable = {
   id: number;
@@ -100,7 +101,18 @@ export default function TeacherTimetablePage() {
         return;
       }
 
-      const sortedEntries = ((data || []) as Timetable[]).sort(
+      const { data: overrides, error: overrideError } = await supabase
+        .from("timetable_day_overrides")
+        .select("timetable_id,override_date,start_time,end_time,is_holiday")
+        .eq("override_date", getIndiaDateKey());
+      if (overrideError && !/timetable_day_overrides/i.test(overrideError.message)) console.warn("Temporary timetable overrides could not be loaded:", overrideError.message);
+      const overrideById = new Map<number, { start_time: string | null; end_time: string | null; is_holiday: boolean }>();
+      (overrides || []).forEach((row) => overrideById.set(Number(row.timetable_id), row));
+
+      const sortedEntries = ((data || []) as Timetable[]).map((entry) => {
+        const override = overrideById.get(Number(entry.id));
+        return override ? { ...entry, start_time: override.start_time, end_time: override.end_time, is_holiday: override.is_holiday } : entry;
+      }).sort(
         (a, b) => {
           const dayDifference =
             (DAY_ORDER[a.day_of_week] || 99) -

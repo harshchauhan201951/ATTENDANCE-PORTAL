@@ -7,6 +7,7 @@ import jsPDF from "jspdf";
 import { downloadPdfFile } from "../../../lib/download-pdf";
 import { isOnOrAfterAdmission } from "../../../lib/admission-date";
 import StudentExportOptions from "../_components/student-export-options";
+import { formatFeeMonth } from "../../../lib/student-fee-result-lock";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -890,6 +891,7 @@ export default function StudentReportsPage() {
   const [attendance, setAttendance] =
     useState<AttendanceRecord[]>([]);
   const [fees, setFees] = useState<FeeRecord[]>([]);
+  const [feeLockedResultMonths, setFeeLockedResultMonths] = useState<string[]>([]);
   const [assessments, setAssessments] =
     useState<AssessmentRecord[]>([]);
 
@@ -1364,8 +1366,19 @@ export default function StudentReportsPage() {
 
       setFees((feeResult.data || []) as FeeRecord[]);
 
+      const feeLockedMonths = new Set((feeResult.data || []).filter((fee: any) => {
+        const status = String(fee.status || "").trim().toUpperCase();
+        return Number(fee.dues_amount ?? (status === "PENDING" ? fee.amount : 0)) > 0;
+      }).map((fee: any) => `${Number(fee.year)}-${String(Number(fee.month)).padStart(2, "0")}`));
+      const monthsWithAssessments = [...feeLockedMonths].filter((monthKey) =>
+        ((assessmentResult.data || []) as AssessmentRecord[]).some((record) => String(record.test_date || "").slice(0, 7) === monthKey)
+      );
+      setFeeLockedResultMonths(monthsWithAssessments);
       setAssessments(
-        ((assessmentResult.data || []) as AssessmentRecord[]).filter((record) => isOnOrAfterAdmission(studentData.admission_date, record.test_date))
+        ((assessmentResult.data || []) as AssessmentRecord[]).filter((record) =>
+          isOnOrAfterAdmission(studentData.admission_date, record.test_date) &&
+          !feeLockedMonths.has(String(record.test_date || "").slice(0, 7))
+        )
       );
     } catch (err) {
       setError(
@@ -2367,6 +2380,7 @@ export default function StudentReportsPage() {
 
           {openSection === "tests" && (
             <div className="accordion-content">
+              {feeLockedResultMonths.length > 0 && <div role="status" style={{ margin: "0 0 14px", padding: "14px 16px", border: "1px solid #f0cf86", borderRadius: 14, background: "linear-gradient(135deg,#fff8e7,#fff1cd)", color: "#67420b" }}><strong>🔒 टेस्ट के नतीजे लॉक रहेंगे (Test results will remain locked)</strong><p style={{ margin: "6px 0 9px", fontSize: 12, lineHeight: 1.5 }}>{feeLockedResultMonths.map(formatFeeMonth).join(", ")} तक की बकाया फीस जमा होने तक संबंधित टेस्ट नतीजे नहीं दिखेंगे (Test results will remain locked until fees due through each listed month are paid).</p><Link href="/student/fees" style={{ color: "#80500c", fontWeight: 900 }}>बकाया फीस देखें (View pending fees) →</Link></div>}
               <div className="test-zone-hero">
                 <div>
                   <span className="eyebrow purple-eyebrow">

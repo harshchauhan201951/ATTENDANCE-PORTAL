@@ -218,6 +218,24 @@ export default function TeacherOfflineTestsPage() {
     if (failed.length) {
       setMessage(`Saved ${outcomes.length - failed.length} of ${outcomes.length}. ${failed[0].student.student_name || "A student"}: ${failed[0].error || "save failed"}. Open this test below to review saved marks.`);
     } else {
+      try {
+        const noticeResponse = await fetch("/api/push/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            studentIds: rows.map(({ student }) => Number(student.id)),
+            category: "quiz",
+            title: "📊 Offline Test Result Published",
+            message: `${cleanTitle} का result RACER ACADEMY portal पर publish कर दिया गया है। अपना score देखने के लिए Quiz Results खोलें।`,
+            url: "/student/quiz-tests/results",
+            notificationKey: `offline-test-result:${quizId}:${Date.now()}`,
+            metadata: { source: "offline_test_result_published", quizId, scheduledDate: date || today() },
+          }),
+        });
+        if (!noticeResponse.ok) console.error("Offline quiz result notification failed:", await noticeResponse.json().catch(() => null));
+      } catch (noticeError) {
+        console.error("Offline quiz result notification request failed:", noticeError);
+      }
       setMarksByStudent({});
       setEditingTestId(null);
       setMessage(`${editingTestId ? "Updated" : "Saved"} ${cleanTitle} for ${rows.length} students. Class average: ${average.toFixed(2)} / ${maximum}.`);

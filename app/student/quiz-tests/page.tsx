@@ -8,6 +8,7 @@ import {
 import { useRouter } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
 import { isStudentEligibleForDate } from "../../../lib/admission-date";
+import { formatFeeMonth, getStudentFeeLockedMonths, resultMonthKey } from "../../../lib/student-fee-result-lock";
 
 type Quiz = {
   id: number;
@@ -65,6 +66,7 @@ export default function StudentQuizTestsPage() {
 
   const [results, setResults] =
     useState<QuizResult[]>([]);
+  const [feeLockedResultMonths, setFeeLockedResultMonths] = useState<string[]>([]);
 
   const [loading, setLoading] = useState(true);
 
@@ -396,6 +398,7 @@ export default function StudentQuizTestsPage() {
 
       setQuizzes(visibleQuizzes);
 
+      const feeLockedMonths = await getStudentFeeLockedMonths(supabase, currentStudentId);
 
       const {
         data: resultData,
@@ -420,9 +423,11 @@ export default function StudentQuizTestsPage() {
 
         setResults([]);
       } else {
+        const quizMonthById = new Map(visibleQuizzes.map((quiz) => [Number(quiz.id), resultMonthKey(quiz.scheduled_date)]));
+        const visibleResultRows = ((resultData || []) as QuizResult[]).filter((result) => !feeLockedMonths.has(quizMonthById.get(Number(result.quiz_id)) || ""));
+        setFeeLockedResultMonths([...feeLockedMonths]);
         setResults(
-          (resultData ||
-            []) as QuizResult[]
+          visibleResultRows
         );
       }
     } catch (error) {
@@ -634,7 +639,7 @@ const start =
   const completedResults = [
     ...results.filter(isCompletedQuizResult),
     ...missedDeadlineResults,
-  ];
+  ].filter((result) => !feeLockedResultMonths.includes(resultMonthKey(quizzes.find((quiz) => Number(quiz.id) === Number(result.quiz_id))?.scheduled_date)));
 
   const passedResults =
     completedResults.filter(
@@ -1573,6 +1578,8 @@ const start =
             </button>
           </div>
 
+          {feeLockedResultMonths.length > 0 && <div role="status" style={{ margin: "0 0 14px", padding: "14px 16px", border: "1px solid #f0cf86", borderRadius: 14, background: "linear-gradient(135deg,#fff8e7,#fff1cd)", color: "#67420b" }}><strong>🔒 क्विज़ नतीजे लॉक रहेंगे (Quiz results will remain locked)</strong><p style={{ margin: "6px 0 9px", fontSize: 12, lineHeight: 1.5 }}>{feeLockedResultMonths.map(formatFeeMonth).join(", ")} तक की बकाया फीस जमा होने तक संबंधित क्विज़ नतीजे नहीं दिखेंगे (Quiz results will remain locked until fees due through each listed month are paid).</p><button type="button" onClick={() => router.push("/student/fees")} style={{ border: 0, borderRadius: 9, padding: "8px 12px", background: "#8b5a11", color: "#fff", fontWeight: 900 }}>बकाया फीस देखें (View pending fees)</button></div>}
+
           {completedResults.length ===
           0 ? (
             <div
@@ -1598,7 +1605,7 @@ const start =
                     styles.emptyTitle
                   }
                 >
-                  No Results Yet
+                  {feeLockedResultMonths.length ? "इस महीने तक की बकाया फीस जमा होने तक नतीजे नहीं दिखेंगे (Results will remain locked until fees due through this month are paid)" : "No Results Yet"}
                 </h3>
 
                 <p
@@ -1606,7 +1613,7 @@ const start =
                     styles.emptyText
                   }
                 >
-                  Your quiz results will appear here after you complete a quiz.
+                  {feeLockedResultMonths.length ? "इस महीने तक की बकाया फीस जमा होने तक क्विज़ नतीजे नहीं दिखेंगे (Quiz results will remain locked until fees due through this month are paid)." : "Your quiz results will appear here after you complete a quiz."}
                 </p>
               </div>
             </div>

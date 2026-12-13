@@ -230,8 +230,8 @@ export default function AcademicCalendarPage() {
       .filter(([date]) => date.startsWith(`${year}-${String(month + 1).padStart(2, "0")}-`))
       .map(([date, status]) => ({ date, title: `Extra Class · ${status}`, type: "class" as const, description: `Teacher held an Extra Class; your attendance is ${status}.` })),
     ...getMonthlyCalendarEvents(year, month)
-      .filter((event) => event.title === "Monthly Result" && new Date(`${event.date}T00:00:00`).getDay() === 1 && event.date >= "2026-08-31")
-      .map((event) => ({ date: event.date, title: "Monday Off", type: "holiday" as const, description: "Monday is the weekly tuition holiday; the Monthly Result is also scheduled for this date." })),
+      .filter((event) => event.title === "Monthly Result" && new Date(`${event.date}T00:00:00`).getDay() === 1 && event.date >= "2026-08-31" && event.date < "2026-12-14")
+      .map((event) => ({ date: event.date, title: "Monday Off", type: "holiday" as const, description: "Monday is the weekly tuition holiday through 7 December 2026; the Monthly Result is also scheduled for this date." })),
   ];
 
   function getEvent(date: Date): CalendarEvent | undefined {
@@ -242,8 +242,8 @@ export default function AcademicCalendarPage() {
     if (monthlyEvent) return monthlyEvent;
     const extraStatus = extraClassByDate[key];
     if (extraStatus) return { date: key, title: `Extra Class · ${extraStatus}`, type: "class", description: `Teacher held an Extra Class; your attendance is ${extraStatus}.` };
-    if (key >= "2026-08-31" && date.getDay() === 1) {
-      return { date: key, title: "Monday Off", type: "holiday", description: "Weekly tuition holiday." };
+    if (key >= "2026-08-31" && key < "2026-12-14" && date.getDay() === 1) {
+      return { date: key, title: "Monday Off", type: "holiday", description: "Weekly tuition holiday through 7 December 2026." };
     }
     return events.find((event) => event.date === key);
   }

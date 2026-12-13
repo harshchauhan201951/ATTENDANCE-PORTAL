@@ -60,13 +60,13 @@ function isMonday(date: Date) {
 function isSundayClassDate(date: Date) {
   const key = dateKey(date);
 
-  return key >= "2026-08-30" && isSunday(date);
+  return key >= "2026-08-30" && key < "2026-12-13" && isSunday(date);
 }
 
 function isMondayOffDate(date: Date) {
   const key = dateKey(date);
 
-  return key >= "2026-08-31" && isMonday(date);
+  return key >= "2026-08-31" && key < "2026-12-14" && isMonday(date);
 }
 
 
@@ -130,18 +130,21 @@ function CalendarReferenceVip({
     const info = getDayInfo(date);
     if (
       info &&
-      !info.title.toLowerCase().includes("off") &&
-      !upcomingEvents.some((item) => item.date === info.date && item.title === info.title)
+      (!info.title.toLowerCase().includes("off") || info.title === "Sunday Off") &&
+      !upcomingEvents.some((item) =>
+        (item.date === info.date && item.title === info.title) ||
+        (info.title === "Sunday Off" && item.title === "Sunday Off")
+      )
     ) {
       upcomingEvents.push(info);
     }
   }
 
   const scheduleItems = [
-    ["📚", "Tuesday - Friday", "Regular Tuition Classes"],
-    ["📚", "Every Sunday", "Regular Tuition Classes"],
+    ["📚", "Monday - Friday", "Regular Tuition Classes from 14 Dec 2026"],
+    ["🔴", "Sunday", "Sunday Off from 13 Dec 2026"],
     ["📝", "Every Saturday", "Weekly Test"],
-    ["🔴", "Every Monday", "Tuition Closed"],
+    ["🔴", "Monday", "Off through 7 Dec; Regular Classes from 14 Dec 2026"],
     ["🎉", "Holidays", "Tuition Closed"],
   ];
 
@@ -515,7 +518,7 @@ export default function StudentCalendarPage() {
     }
     if (status && info.title.startsWith("Extra Class")) return [info];
     const events = [info];
-    if (info.title === "Monthly Result" && date.getDay() === 1 && dateKey(date) >= "2026-08-31") {
+    if (info.title === "Monthly Result" && date.getDay() === 1 && dateKey(date) >= "2026-08-31" && dateKey(date) < "2026-12-14") {
       events.push({ date: dateKey(date), title: "Monday Off", type: "holiday", description: "Weekly tuition holiday." });
     }
     return events;
@@ -927,8 +930,8 @@ export default function StudentCalendarPage() {
             >
               <div style={styles.infoIcon}>📚</div>
               <div>
-                <strong>Tuesday - Friday</strong>
-                <p>Regular Tuition Classes</p>
+                <strong>Monday - Friday</strong>
+                <p>Regular Tuition Classes from 14 Dec 2026</p>
               </div>
             </div>
 
@@ -938,8 +941,8 @@ export default function StudentCalendarPage() {
             >
               <div style={styles.infoIcon}>📚</div>
               <div>
-                <strong>Every Sunday</strong>
-                <p>Regular Tuition Classes</p>
+                <strong>Sunday</strong>
+                <p>Sunday Off from 13 Dec 2026</p>
               </div>
             </div>
 
@@ -960,8 +963,8 @@ export default function StudentCalendarPage() {
             >
               <div style={styles.infoIcon}>🔴</div>
               <div>
-                <strong>Every Monday</strong>
-                <p>Tuition Closed</p>
+                <strong>Monday</strong>
+                <p>Off through 7 Dec; Regular Classes from 14 Dec 2026</p>
               </div>
             </div>
 

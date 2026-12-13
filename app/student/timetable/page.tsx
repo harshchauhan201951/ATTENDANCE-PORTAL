@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 import { isHiddenStudentTimetableTeacher } from "../../../lib/student-timetable";
+import { getIndiaDateKey } from "../../../lib/timetable-overrides";
 
 type TimetableRow = {
   id: number;
@@ -101,8 +102,21 @@ export default function StudentTimetablePage() {
         .select("id,teacher_id,teacher_name,class_names,day_of_week,subject,start_time,end_time,is_holiday");
       if (timetableError) throw timetableError;
 
+      const today = getIndiaDateKey();
+      const { data: overrides, error: overrideError } = await supabase
+        .from("timetable_day_overrides")
+        .select("timetable_id,override_date,start_time,end_time,is_holiday")
+        .eq("override_date", today);
+      if (overrideError && !/timetable_day_overrides/i.test(overrideError.message)) throw overrideError;
+      const overrideById = new Map<number, { start_time: string | null; end_time: string | null; is_holiday: boolean }>();
+      (overrides || []).forEach((row) => overrideById.set(Number(row.timetable_id), row));
+
       const normalizedClass = studentClass.toLowerCase();
       const rows = ((data || []) as TimetableRow[])
+        .map((item) => {
+          const override = overrideById.get(Number(item.id));
+          return override ? { ...item, start_time: override.start_time, end_time: override.end_time, is_holiday: override.is_holiday } : item;
+        })
         .filter((item) => !isHiddenStudentTimetableTeacher(item.teacher_name))
         .filter((item) => Array.isArray(item.class_names) && item.class_names.some((name) => String(name).trim().toLowerCase() === normalizedClass))
         .sort((a, b) => DAY_ORDER[a.day_of_week] - DAY_ORDER[b.day_of_week] || (a.start_time || "").localeCompare(b.start_time || ""));

@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "../../../../lib/supabase";
+import { getNextIndiaDateForWeekday } from "../../../../lib/timetable-overrides";
 
 type Timetable = {
   id: number;
@@ -50,10 +51,12 @@ function CreateTimetableContent() {
   const [selectedClasses, setSelectedClasses] = useState<string[]>([]);
 
   const [dayOfWeek, setDayOfWeek] = useState("Monday");
+  const [originalDayOfWeek, setOriginalDayOfWeek] = useState("Monday");
   const [applyToAllDays, setApplyToAllDays] = useState(false);
   const [weeklyPattern, setWeeklyPattern] = useState<"all" | "six">("all");
   const [weeklyHolidayDay, setWeeklyHolidayDay] = useState("Sunday");
   const [isHoliday, setIsHoliday] = useState(false);
+  const [temporaryFor24Hours, setTemporaryFor24Hours] = useState(false);
 
   const [subject, setSubject] = useState("");
   const [startTime, setStartTime] = useState("");
@@ -139,6 +142,7 @@ function CreateTimetableContent() {
         const holiday = Boolean(timetable.is_holiday);
 
         setDayOfWeek(timetable.day_of_week || "Monday");
+        setOriginalDayOfWeek(timetable.day_of_week || "Monday");
         setIsHoliday(holiday);
         setSelectedClasses(timetable.class_names || []);
 
@@ -254,6 +258,44 @@ function CreateTimetableContent() {
         start_time: isHoliday ? null : startTime,
         end_time: isHoliday ? null : endTime,
       }));
+
+      if (temporaryFor24Hours) {
+        if (!editId) {
+          alert("The 24-hour option is available when updating an existing day's timetable.");
+          return;
+        }
+        const overrideDate = getNextIndiaDateForWeekday(originalDayOfWeek);
+        const { error } = await supabase.from("timetable_day_overrides").upsert({
+          timetable_id: Number(editId),
+          override_date: overrideDate,
+          start_time: isHoliday ? null : startTime,
+          end_time: isHoliday ? null : endTime,
+          is_holiday: isHoliday,
+          created_by: teacherId,
+        }, { onConflict: "timetable_id,override_date" });
+        if (error) throw new Error(error.message);
+        const classList = [...classesToSave].sort().join(",");
+        const notice = await fetch("/api/push/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            targetClasses: classesToSave,
+            category: isHoliday ? "academic_calendar" : "timetable",
+            title: `Temporary Timetable Update · ${originalDayOfWeek}`,
+            message: isHoliday
+              ? `Only for ${overrideDate}: class is cancelled today. The regular timetable resumes the next day.`
+              : `Only for ${overrideDate}: ${subject.trim()} class is ${startTime}–${endTime}. The regular timetable resumes the next day.`,
+            url: isHoliday ? "/student/calendar" : "/student/timetable",
+            notificationKey: `timetable-24h:${editId}:${overrideDate}:${classList}:${startTime}:${endTime}:${isHoliday}`,
+            metadata: { source: "teacher_timetable_temporary_override", timetableId: Number(editId), overrideDate, dayOfWeek: originalDayOfWeek, classNames: classesToSave },
+          }),
+        });
+        if (!notice.ok) console.warn("Temporary timetable notification failed:", await notice.json().catch(() => null));
+        alert(`Temporary timetable saved for ${overrideDate}. The regular time will resume the next day.`);
+        router.push("/teacher/timetable");
+        router.refresh();
+        return;
+      }
 
       if (sixDayWeeklyPattern) {
         payloads.push({
@@ -596,6 +638,13 @@ function CreateTimetableContent() {
                 />
               </div>
             </div>
+          )}
+
+          {editId && (
+            <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">
+              <input type="checkbox" checked={temporaryFor24Hours} onChange={(event) => setTemporaryFor24Hours(event.target.checked)} className="mt-0.5 h-4 w-4 accent-indigo-600" />
+              <span><strong className="block">Apply this change for 24 hours only</strong><small className="mt-1 block text-indigo-800">Applies on {getNextIndiaDateForWeekday(originalDayOfWeek)} ({originalDayOfWeek}) only. The regular timetable resumes the next day.</small></span>
+            </label>
           )}
 
           {!isHoliday && !editId && !weeklyMode && (
