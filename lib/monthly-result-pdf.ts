@@ -1,5 +1,6 @@
 import jsPDF from "jspdf";
 import type { MonthlyResultSnapshot } from "./monthly-result";
+import { useHindiPdfFont } from "./teacher-fee-pdf-lock";
 
 const INK: [number, number, number] = [18, 34, 58];
 const MUTED: [number, number, number] = [105, 120, 141];
@@ -14,12 +15,13 @@ function dateLabel(value: string) {
 }
 
 /** Shared premium monthly-result statement used by teacher and student downloads. */
-export function buildMonthlyResultPdf(
+export async function buildMonthlyResultPdf(
   snapshot: MonthlyResultSnapshot,
   paperPhotos: Array<{ name: string; dataUrl: string }> = [],
-  options: { feePending?: boolean } = {},
+  options: { feePending?: boolean; feeMessage?: string } = {},
 ) {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
+  if (options.feePending) await useHindiPdfFont(doc);
   const width = doc.internal.pageSize.getWidth();
   const height = doc.internal.pageSize.getHeight();
   const left = 15;
@@ -125,16 +127,10 @@ export function buildMonthlyResultPdf(
   y += 4;
 
   if (options.feePending) {
-    sectionTitle("Fee Status · Pending");
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
+    doc.setFont("NotoHindi", "normal");
+    doc.setFontSize(12);
     doc.setTextColor(180, 55, 64);
-    doc.text(`Fees for ${snapshot.monthLabel} have not been paid.`, left + 2, y);
-    y += 7;
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
-    doc.setTextColor(...MUTED);
-    doc.text("Marks, result details and paper photos are hidden until the fee is paid. Download the report again after payment to view them.", left + 2, y, { maxWidth: right - left - 4 });
+    doc.text(options.feeMessage || "फीस लंबित/बकाया होने के कारण परिणाम लॉक है।", left + 2, y, { maxWidth: right - left - 4 });
     footer();
     return doc;
   }

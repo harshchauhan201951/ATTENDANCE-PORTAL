@@ -107,7 +107,7 @@ export default function StudentMonthlyResultPage(){
    }catch(e){setError(e instanceof Error?e.message:"Result load failed.");}
    finally{setLoading(false);}
   }
- async function download(){if(!snapshot)return;setPdfMessage("");try{const paperPhotos=await Promise.all((snapshot.paperPhotos||[]).filter((photo:any)=>photo.signedUrl).map(async(photo:any)=>({name:photo.name,dataUrl:await paperPhotoAsPng(photo.signedUrl)})));downloadPdfFile(buildMonthlyResultPdf(snapshot,paperPhotos),`RACER_ACADEMY_${snapshot.student.name.replace(/[^a-z0-9]+/gi,"_")}_${snapshot.monthKey}_MONTHLY_RESULT.pdf`);setPdfMessage("Your full result PDF has been downloaded.");}catch(e){setPdfMessage(e instanceof Error?e.message:"PDF download could not start. Please try again.");}}
+ async function download(){if(!snapshot)return;setPdfMessage("");try{const paperPhotos=await Promise.all((snapshot.paperPhotos||[]).filter((photo:any)=>photo.signedUrl).map(async(photo:any)=>({name:photo.name,dataUrl:await paperPhotoAsPng(photo.signedUrl)})));downloadPdfFile(await buildMonthlyResultPdf(snapshot,paperPhotos),`RACER_ACADEMY_${snapshot.student.name.replace(/[^a-z0-9]+/gi,"_")}_${snapshot.monthKey}_MONTHLY_RESULT.pdf`);setPdfMessage("Your full result PDF has been downloaded.");}catch(e){setPdfMessage(e instanceof Error?e.message:"PDF download could not start. Please try again.");}}
  const ownPosition=classPerformances.find((student)=>student.studentId===Number(snapshot?.student.id))?.position;
  return (
   <main className="monthly-result-page">

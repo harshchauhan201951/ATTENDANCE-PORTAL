@@ -7,6 +7,7 @@ import * as XLSX from "xlsx";
 import { supabase } from "../../../../lib/supabase";
 import { downloadPdfFile } from "../../../../lib/download-pdf";
 import { downloadPdfPagesAsImages } from "../../../../lib/academy-report-export";
+import { getTeacherFeePdfLocks, useHindiPdfFont } from "../../../../lib/teacher-fee-pdf-lock";
 
 type Student = { id: number; student_name: string | null; student_username: string | null; class_name: string | null; is_active: boolean | null };
 type OfflineTest = { id: number; title: string; description: string | null; class_name: string | null; target_classes: string[] | null; scheduled_date: string | null; created_at: string | null; created_by: number | null };
@@ -278,10 +279,11 @@ export default function TeacherOfflineTestsPage() {
     XLSX.writeFile(workbook, `RACER_ACADEMY_${cleanFilePart(selectedTest?.title || "OfflineQuiz")}_${uid}_RESULT.xlsx`);
   }
 
-  function downloadStudentPdf(student: Student) {
+  async function downloadStudentPdf(student: Student) {
     if (!selectedTestId || !resultMap.has(student.id)) return;
     const record = studentExportRow(student);
     const pdf = new jsPDF({ unit: "mm", format: "a4" });
+    const feeLock = (await getTeacherFeePdfLocks(supabase, [Number(student.id)])).get(Number(student.id));
     pdf.setFillColor(8, 92, 106);
     pdf.rect(0, 0, 210, 38, "F");
     pdf.setTextColor(255, 255, 255);
@@ -293,6 +295,14 @@ export default function TeacherOfflineTestsPage() {
     pdf.setTextColor(25, 45, 65);
     pdf.setFontSize(13);
     pdf.text(String(record["Test"]), 15, 54);
+    if (feeLock?.locked) {
+      await useHindiPdfFont(pdf);
+      pdf.setFont("NotoHindi", "normal"); pdf.setFontSize(13); pdf.setTextColor(180, 55, 64);
+      pdf.text(feeLock.message, 17, 76, { maxWidth: 175 });
+      const uid = cleanFilePart(student.student_username || `SDUID-${student.id}`);
+      downloadPdfFile(pdf, `RACER_ACADEMY_${cleanFilePart(selectedTest?.title || "OfflineQuiz")}_${uid}_RESULT.pdf`);
+      return;
+    }
     pdf.setFontSize(10);
     const details: [string, string][] = [
       ["Student", String(record["Student Name"])], ["Class", String(record.Class)],
@@ -323,7 +333,9 @@ export default function TeacherOfflineTestsPage() {
 
   async function downloadOverallPdf(asImages = false) {
     if (!selectedTestId || !results.length) return;
+    const feeLocks = await getTeacherFeePdfLocks(supabase, sortedResultStudents.map((student) => Number(student.id)));
     const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    if (Array.from(feeLocks.values()).some((lock) => lock.locked)) await useHindiPdfFont(pdf);
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
     let y = 42;
@@ -361,6 +373,7 @@ export default function TeacherOfflineTestsPage() {
         header(true);
       }
       const result = resultMap.get(student.id);
+      const feeLock = feeLocks.get(Number(student.id));
       pdf.setFont("helvetica", index % 2 ? "normal" : "bold");
       pdf.setFontSize(8);
       pdf.setTextColor(35, 50, 68);
@@ -368,9 +381,14 @@ export default function TeacherOfflineTestsPage() {
       pdf.text(String(student.student_name || "Unnamed student").slice(0, 38), 24, y);
       pdf.text(String(student.class_name || "—").slice(0, 12), 100, y);
       pdf.text(String(student.student_username || `SDUID-${student.id}`).slice(0, 25), 125, y);
-      pdf.text(String(result?.total_marks ?? selectedMaximum), 190, y, { align: "right" });
-      pdf.text(String(result?.obtained_marks ?? "—"), 220, y, { align: "right" });
-      pdf.text(result?.percentage == null ? "—" : `${Number(result.percentage).toFixed(1)}%`, 255, y, { align: "right" });
+      if (feeLock?.locked) {
+        pdf.setFont("NotoHindi", "normal"); pdf.setFontSize(8); pdf.setTextColor(180, 55, 64);
+        pdf.text("फीस के कारण लॉक", 190, y, { maxWidth: 70 });
+      } else {
+        pdf.text(String(result?.total_marks ?? selectedMaximum), 190, y, { align: "right" });
+        pdf.text(String(result?.obtained_marks ?? "—"), 220, y, { align: "right" });
+        pdf.text(result?.percentage == null ? "—" : `${Number(result.percentage).toFixed(1)}%`, 255, y, { align: "right" });
+      }
       y += 7;
     });
     const name = cleanFilePart(selectedTest?.title || "OfflineQuiz");

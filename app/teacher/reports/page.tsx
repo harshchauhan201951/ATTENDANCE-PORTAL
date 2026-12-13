@@ -13,6 +13,7 @@ import jsPDF from "jspdf";
 import { downloadPdfFile } from "../../../lib/download-pdf";
 import { downloadPdfPagesAsImages } from "../../../lib/academy-report-export";
 import { isOnOrAfterAdmission, isStudentRecordVisibleOnDate } from "../../../lib/admission-date";
+import { getTeacherFeePdfLocks, useHindiPdfFont } from "../../../lib/teacher-fee-pdf-lock";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -1430,7 +1431,11 @@ export default function TeacherReportsPage() {
         .sort((a, b) => (students.find((student) => student.id === a.student_id)?.student_name || "").localeCompare(students.find((student) => student.id === b.student_id)?.student_name || "") || String(a.subject || "").localeCompare(String(b.subject || "")));
       if (!rows.length) throw new Error("Is test ke saved results nahi mile.");
 
+      const studentIds = Array.from(new Set(rows.map((item) => Number(item.student_id))));
+      const feeLocks = await getTeacherFeePdfLocks(supabase, studentIds);
+
       const doc = new jsPDF({ unit: "mm", format: "a4" });
+      if (Array.from(feeLocks.values()).some((lock) => lock.locked)) await useHindiPdfFont(doc);
       const pageWidth = 210;
       const bottom = 278;
       let y = 43;
@@ -1452,9 +1457,9 @@ export default function TeacherReportsPage() {
       const nextPage = () => { doc.addPage(); pageHeader(true); };
       pageHeader(false);
 
-      const studentIds = Array.from(new Set(rows.map((item) => Number(item.student_id))));
       for (const studentId of studentIds) {
         const studentRows = rows.filter((item) => Number(item.student_id) === studentId);
+        const feeLock = feeLocks.get(studentId);
         const student = students.find((item) => Number(item.id) === studentId);
         const displayName = student?.student_name || student?.student_username || `Student ${studentId}`;
         if (y + 40 > bottom) nextPage();
@@ -1470,6 +1475,11 @@ export default function TeacherReportsPage() {
         doc.text(student?.student_username || `ID ${studentId}`, 195, y + 6, { align: "right" });
         y += 14;
 
+        if (feeLock?.locked) {
+          doc.setFont("NotoHindi", "normal"); doc.setFontSize(11); doc.setTextColor(180, 55, 64);
+          doc.text(feeLock.message, 15, y + 4, { maxWidth: 180 });
+          y += 13;
+        } else {
         doc.setFont("helvetica", "bold"); doc.setFontSize(6.5); doc.setTextColor(100, 116, 139);
         doc.text("SUBJECT", 15, y); doc.text("ATTENDANCE", 52, y); doc.text("MARKS", 83, y); doc.text("SCORE", 111, y); doc.text("RESULT", 130, y); doc.text("REMARKS", 158, y);
         y += 4;
@@ -1492,8 +1502,9 @@ export default function TeacherReportsPage() {
           doc.text(remarkLines, 158, y + 3);
           y += rowHeight;
         }
+        }
 
-        if (includeImages) {
+        if (includeImages && !feeLock?.locked) {
           const photos = studentRows.flatMap((item) => getImageUrls(item.test_images).map((url) => ({ url, subject: item.subject || "Test work" })));
           for (let index = 0; index < photos.length; index += 1) {
             const photo = photos[index];

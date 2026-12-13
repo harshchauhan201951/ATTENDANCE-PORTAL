@@ -14,6 +14,7 @@ import { downloadPdfFile } from "../../../../lib/download-pdf";
 import { downloadPdfPagesAsImages } from "../../../../lib/academy-report-export";
 import { isStudentEligibleForDate } from "../../../../lib/admission-date";
 import * as XLSX from "xlsx";
+import { getTeacherFeePdfLocks, useHindiPdfFont } from "../../../../lib/teacher-fee-pdf-lock";
 
 type QuizTest = {
   id: number;
@@ -2067,7 +2068,8 @@ function TeacherQuizResultsContent() {
       pdf.rect(x, startY, widths[index], height, "FD");
 
       pdf.setTextColor(25,35,50);
-      pdf.setFont("helvetica", "normal");
+      const hasHindi = /[\u0900-\u097f]/.test(String(value ?? ""));
+      pdf.setFont(hasHindi ? "NotoHindi" : "helvetica", "normal");
       pdf.setFontSize(7);
 
       const maxChars = Math.max(
@@ -2077,7 +2079,7 @@ function TeacherQuizResultsContent() {
 
       let display = String(value ?? "");
 
-      if (display.length > maxChars) {
+      if (!hasHindi && display.length > maxChars) {
         display = `${display.slice(0, maxChars - 3)}...`;
       }
 
@@ -2099,12 +2101,23 @@ function TeacherQuizResultsContent() {
       unit: "mm",
       format: "a4",
     });
+    const feeLock = (await getTeacherFeePdfLocks(supabase, [Number(student.id)])).get(Number(student.id));
 
     drawAcademyHeader(
       pdf,
       "INDIVIDUAL QUIZ RESULT",
       `${quiz.title}  ${formatDateLong(quiz.scheduled_date)}`
     );
+
+    if (feeLock?.locked) {
+      await useHindiPdfFont(pdf);
+      pdf.setFont("NotoHindi", "normal"); pdf.setFontSize(14); pdf.setTextColor(180, 55, 64);
+      pdf.text(feeLock.message, 16, 78, { maxWidth: 175 });
+      const safeName = (student.student_name || "student").replace(/[^a-z0-9]+/gi, "_");
+      const safeTitle = (quiz.title || "quiz").replace(/[^a-z0-9]+/gi, "_");
+      downloadPdfFile(pdf, `RACER_ACADEMY_${safeName}_${safeTitle}_RESULT.pdf`);
+      return;
+    }
 
     let y = 64;
 
@@ -2342,18 +2355,21 @@ function TeacherQuizResultsContent() {
 
     try {
       const reportRows = reportDate ? filteredStatusRows.filter((row) => String(row.quiz.scheduled_date || "") === reportDate) : filteredStatusRows;
-      const reportQuizCount = new Set(reportRows.map((row) => Number(row.quiz.id))).size;
-      const reportTotalAssigned = reportRows.length;
-      const reportSubmitted = reportRows.filter((row) => hasSubmittedResult(row.results)).length;
+      const feeLocks = await getTeacherFeePdfLocks(supabase, reportRows.map((row) => Number(row.student.id)));
+      const visibleRows = reportRows.filter((row) => !feeLocks.get(Number(row.student.id))?.locked);
+      const reportQuizCount = new Set(visibleRows.map((row) => Number(row.quiz.id))).size;
+      const reportTotalAssigned = visibleRows.length;
+      const reportSubmitted = visibleRows.filter((row) => hasSubmittedResult(row.results)).length;
       const reportNotSubmitted = Math.max(0, reportTotalAssigned - reportSubmitted);
-      const reportPass = reportRows.filter((row) => { const latest = getLatestResult(row.results); return Boolean(latest && resultStatus(latest, row.quiz).includes("PASS")); }).length;
-      const reportFail = reportRows.filter((row) => { const latest = getLatestResult(row.results); return Boolean(latest && resultStatus(latest, row.quiz).includes("FAIL")); }).length;
-      const reportAttempts = reportRows.reduce((sum, row) => sum + row.results.length, 0);
+      const reportPass = visibleRows.filter((row) => { const latest = getLatestResult(row.results); return Boolean(latest && resultStatus(latest, row.quiz).includes("PASS")); }).length;
+      const reportFail = visibleRows.filter((row) => { const latest = getLatestResult(row.results); return Boolean(latest && resultStatus(latest, row.quiz).includes("FAIL")); }).length;
+      const reportAttempts = visibleRows.reduce((sum, row) => sum + row.results.length, 0);
       const pdf = new jsPDF({
         orientation: "landscape",
         unit: "mm",
         format: "a4",
       });
+      if (Array.from(feeLocks.values()).some((lock) => lock.locked)) await useHindiPdfFont(pdf);
 
       const pageWidth = pdf.internal.pageSize.getWidth();
 
@@ -2490,7 +2506,8 @@ function TeacherQuizResultsContent() {
           y += 9;
         }
 
-        const latest = getLatestResult(row.results);
+        const feeLock = feeLocks.get(Number(row.student.id));
+        const latest = feeLock?.locked ? null : getLatestResult(row.results);
 
         addTableRow(
           pdf,
@@ -2499,9 +2516,9 @@ function TeacherQuizResultsContent() {
             normalizeClassName(
               row.student.class_name
             ),
-            row.quiz.title,
+            feeLock?.locked ? "फीस से लॉक" : row.quiz.title,
             formatDate(row.quiz.scheduled_date),
-            normalizeSubject(row.quiz.subject),
+            feeLock?.locked ? "—" : normalizeSubject(row.quiz.subject),
             latest
               ? String(
                   safeNumber(
@@ -2530,7 +2547,7 @@ function TeacherQuizResultsContent() {
               : "0%",
             latest
               ? resultStatus(latest, row.quiz)
-              : "FAILED",
+            : feeLock?.locked ? feeLock.shortStatus : "FAILED",
           ],
           widths,
           14,
