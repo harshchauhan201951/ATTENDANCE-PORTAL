@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type jsPDF from "jspdf";
 import { getFeeAmounts } from "./fee-amounts";
+import { isStudentFeePeriodVisible } from "./admission-date";
 
 export type TeacherFeePdfLock = {
   locked: boolean;
@@ -17,11 +18,19 @@ export async function getTeacherFeePdfLocks(client: SupabaseClient, studentIds: 
   const ids = Array.from(new Set(studentIds.map(Number).filter((id) => Number.isInteger(id) && id > 0)));
   const locks = new Map<number, TeacherFeePdfLock>();
   if (!ids.length) return locks;
-  const { data, error } = await client.from("fees").select("student_id,month,year,status,amount,dues_amount").in("student_id", ids);
+  const [{ data, error }, { data: students, error: studentError }] = await Promise.all([
+    client.from("fees").select("student_id,month,year,status,amount,dues_amount").in("student_id", ids),
+    client.from("students").select("id,admission_date,admission_history").in("id", ids),
+  ]);
   if (error) throw new Error(`Fee status check failed: ${error.message}`);
+  if (studentError) throw new Error(`Student admission date check failed: ${studentError.message}`);
+  const studentById = new Map((students || []).map((student: any) => [Number(student.id), student]));
   const grouped = new Map<number, { pending: boolean; dues: boolean; months: Set<string> }>();
   for (const fee of data || []) {
     const id = Number(fee.student_id);
+    const student = studentById.get(id);
+    const periodApplies = !student || isStudentFeePeriodVisible(student.admission_date, student.admission_history, fee.year, fee.month);
+    if (!periodApplies) continue;
     const status = String(fee.status || "").trim().toUpperCase();
     const pending = status === "PENDING";
     const dueAmount = getFeeAmounts(fee).dues;
