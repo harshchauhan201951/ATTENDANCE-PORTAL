@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import Link from "next/link";
+import { isStudentRecordVisibleOnDate } from "../../../lib/admission-date";
 import { getStudentCalendarEvent, getStudentCalendarEvents, getStudentCalendarEventEmoji } from "../../../lib/student-calendar-events";
 import { getEffectiveAttendanceDate, getManagedAttendanceDate, getVisibleManagedAttendanceRemarks } from "../../../lib/managed-attendance";
 
@@ -49,6 +50,7 @@ type Student = {
   student_name: string | null;
   student_username: string;
   admission_date?: string | null;
+  admission_history?: { date: string; type?: string }[] | null;
 };
 
 export default function StudentAttendancePage() {
@@ -98,7 +100,7 @@ export default function StudentAttendancePage() {
 
     const exactResult = await supabase
       .from("students")
-      .select("id, student_name, student_username, admission_date")
+      .select("id, student_name, student_username, admission_date, admission_history")
       .eq("student_username", cleanUsername)
       .maybeSingle();
 
@@ -112,7 +114,7 @@ export default function StudentAttendancePage() {
 
     const fallbackResult = await supabase
       .from("students")
-      .select("id, student_name, student_username, admission_date")
+      .select("id, student_name, student_username, admission_date, admission_history")
       .ilike("student_username", cleanUsername)
       .limit(1);
 
@@ -294,7 +296,7 @@ export default function StudentAttendancePage() {
     return [
       ...regularRecords,
       ...extraRecords,
-    ].sort((a, b) => {
+    ].filter((record) => isStudentRecordVisibleOnDate(student?.admission_date, student?.admission_history, record.attendance_date)).sort((a, b) => {
       const dateCompare =
         String(b.attendance_date).localeCompare(
           String(a.attendance_date)
@@ -323,7 +325,7 @@ export default function StudentAttendancePage() {
 
       return b.id.localeCompare(a.id);
     });
-  }, [records, extraClassRecords]);
+  }, [records, extraClassRecords, student]);
 
   /*
    * ---------------------------------------------------------

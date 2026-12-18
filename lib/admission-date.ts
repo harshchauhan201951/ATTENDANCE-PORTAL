@@ -15,7 +15,7 @@ export type AdmissionHistoryEntry = {
   type?: string | null;
 };
 
-/** A record remains visible through the deactivation date and reappears from re-admission. */
+/** Records are visible from admission until the day before deactivation. */
 export function isStudentRecordVisibleOnDate(
   admissionDate: string | null | undefined,
   admissionHistory: AdmissionHistoryEntry[] | null | undefined,
@@ -31,7 +31,7 @@ export function isStudentRecordVisibleOnDate(
     if (!date) return;
     const type = String(entry?.type || "").trim().toLowerCase();
     if (type.includes("deactiv")) {
-      events.push({ date: addOneDay(date), active: false, order });
+      events.push({ date, active: false, order });
     } else if (type.includes("admission") || type.includes("reactiv")) {
       events.push({ date, active: true, order });
     }
@@ -61,12 +61,6 @@ export function isStudentFeePeriodVisible(
     return Boolean(date && date >= firstDay && date <= lastDay && (type.includes("admission") || type.includes("reactiv")));
   });
   return admissionEvents.some((entry) => isStudentRecordVisibleOnDate(admissionDate, admissionHistory, entry.date));
-}
-
-function addOneDay(date: string): string {
-  const [year, month, day] = date.split("-").map(Number);
-  const next = new Date(Date.UTC(year, month - 1, day + 1));
-  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-${String(next.getUTCDate()).padStart(2, "0")}`;
 }
 
 /**

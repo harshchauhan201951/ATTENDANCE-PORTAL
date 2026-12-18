@@ -89,9 +89,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: "The selected date precedes the previous status date." }, { status: 400 });
     }
     if (!isActive && currentStudent.is_active) {
-      if (!history.some((entry) => entry.date.slice(0, 10) === effectiveDate && entry.type === "Deactivation")) {
-        history.push({ date: effectiveDate, type: "Deactivation", recordedAt: new Date().toISOString() });
-      }
+      history.push({ date: effectiveDate, type: "Deactivation", recordedAt: new Date().toISOString() });
       updateData.admission_history = history;
     }
     if (isReadmission) {
