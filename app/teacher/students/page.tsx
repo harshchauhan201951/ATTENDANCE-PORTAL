@@ -42,7 +42,7 @@ type Student = {
 
 type AdmissionHistoryEntry = {
   date: string;
-  type: "Initial admission" | "Re-admission";
+  type: "Initial admission" | "Re-admission" | "Deactivation";
   recordedAt?: string;
 };
 
@@ -69,6 +69,14 @@ export default function TeacherStudentsPage() {
   );
 
   const [statusUpdatingId, setStatusUpdatingId] = useState<number | null>(null);
+  const [statusStudent, setStatusStudent] = useState<Student | null>(null);
+  const [statusDate, setStatusDate] = useState("");
+
+  function openStatusDate(student: Student) {
+    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    setStatusDate(today);
+    setStatusStudent(student);
+  }
 
   const [editName, setEditName] = useState("");
   const [editUsername, setEditUsername] = useState("");
@@ -726,7 +734,7 @@ export default function TeacherStudentsPage() {
       const response = await fetch("/api/teacher/students/status", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ teacherId, studentId: student.id, isActive: nextStatus }),
+        body: JSON.stringify({ teacherId, studentId: student.id, isActive: nextStatus, effectiveDate: statusDate }),
       });
       const result = await response.json();
       if (!response.ok || !result?.success) throw new Error(result?.error || "Unable to update account status.");
@@ -739,6 +747,7 @@ export default function TeacherStudentsPage() {
       setSuccess(nextStatus
         ? `${student.student_name || "Student"} re-admitted. The re-admission date is now the current admission date.`
         : `${student.student_name || "Student"} account deactivated successfully.`);
+      setStatusStudent(null);
     } catch (error) {
       setError(error instanceof Error ? error.message : "Unable to update account status.");
     } finally {
@@ -1109,7 +1118,7 @@ export default function TeacherStudentsPage() {
                             <span style={{ padding: "4px 8px", borderRadius: "999px", fontSize: "10px", fontWeight: 800, background: student.is_active ? "#dcfce7" : "#fee2e2", color: student.is_active ? "#166534" : "#991b1b" }}>
                               {student.is_active ? "ACTIVE" : "DEACTIVATED"}
                             </span>
-                            <button className="students-status-action" type="button" onClick={() => toggleStudentStatus(student)} disabled={statusUpdatingId === student.id || (!student.is_active && admissionHistoryMigrationMissing)} title={!student.is_active && admissionHistoryMigrationMissing ? "Apply the admission history database migration to enable re-admission." : undefined} style={{ border: 0, borderRadius: "7px", padding: "5px 8px", fontSize: "9px", fontWeight: 800, cursor: statusUpdatingId === student.id || (!student.is_active && admissionHistoryMigrationMissing) ? "not-allowed" : "pointer", opacity: statusUpdatingId === student.id || (!student.is_active && admissionHistoryMigrationMissing) ? 0.6 : 1, background: student.is_active ? "#fee2e2" : "#dcfce7", color: student.is_active ? "#991b1b" : "#166534" }}>{statusUpdatingId === student.id ? "Saving..." : student.is_active ? "DEACTIVATE" : "RE-ADMIT"}</button>
+                            <button className="students-status-action" type="button" onClick={() => openStatusDate(student)} disabled={statusUpdatingId === student.id || admissionHistoryMigrationMissing} title={admissionHistoryMigrationMissing ? "Apply the admission history database migration first." : undefined} style={{ border: 0, borderRadius: "7px", padding: "5px 8px", fontSize: "9px", fontWeight: 800, cursor: "pointer", background: student.is_active ? "#fee2e2" : "#dcfce7", color: student.is_active ? "#991b1b" : "#166534" }}>{statusUpdatingId === student.id ? "Saving..." : student.is_active ? "DEACTIVATE" : "RE-ADMIT"} <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" style={{ verticalAlign: "middle" }}><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg></button>
                           </div>
                         </td>
 
@@ -3719,6 +3728,22 @@ export default function TeacherStudentsPage() {
           }
         }
       `}</style>
+      {statusStudent && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 1000, background: "#0008", display: "grid", placeItems: "center", padding: 16 }}>
+          <form role="dialog" aria-modal="true" aria-labelledby="student-status-date-title" onSubmit={(event) => { event.preventDefault(); void toggleStudentStatus(statusStudent); }} style={{ width: "min(100%, 380px)", background: "white", color: "#172033", borderRadius: 16, padding: 24, display: "grid", gap: 14, boxShadow: "0 12px 40px #0003" }}>
+            <h2 id="student-status-date-title" style={{ margin: 0, fontSize: 20 }}>{statusStudent.is_active ? "Deactivate student" : "Re-admit student"}</h2>
+            <p style={{ margin: 0 }}>{statusStudent.student_name || "Student"}</p>
+            <label style={{ display: "grid", gap: 6, fontWeight: 600 }}>{statusStudent.is_active ? "Deactivation date" : "Re-admission date"}
+              <input autoFocus required type="date" value={statusDate} max={new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date())} onChange={(event) => setStatusDate(event.target.value)} style={{ padding: 10, border: "1px solid #94a3b8", borderRadius: 8, colorScheme: "light" }} />
+            </label>
+            {error && <p role="alert" style={{ color: "#991b1b", margin: 0 }}>{error}</p>}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+              <button type="button" disabled={statusUpdatingId !== null} onClick={() => setStatusStudent(null)} style={{ padding: "8px 14px" }}>Cancel</button>
+              <button type="submit" disabled={statusUpdatingId !== null} style={{ padding: "8px 14px", borderRadius: 8, background: "#1d4ed8", color: "white" }}>{statusUpdatingId !== null ? "Saving..." : "Confirm"}</button>
+            </div>
+          </form>
+        </div>
+      )}
     </main>
   );
 }

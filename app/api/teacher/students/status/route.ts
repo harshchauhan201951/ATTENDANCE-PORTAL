@@ -40,6 +40,11 @@ export async function POST(request: NextRequest) {
     const teacherId = positiveInt(body?.teacherId);
     const studentId = positiveInt(body?.studentId);
     const isActive = typeof body?.isActive === "boolean" ? body.isActive : null;
+    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date());
+    const effectiveDate = body?.effectiveDate ?? today;
+    if (typeof effectiveDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate) || !Number.isFinite(Date.parse(effectiveDate)) || new Date(effectiveDate).toISOString().slice(0, 10) !== effectiveDate || effectiveDate > today) {
+      return NextResponse.json({ success: false, error: "Choose a valid date up to today." }, { status: 400 });
+    }
     if (!teacherId || !studentId || isActive === null) return NextResponse.json({ success: false, error: "Teacher ID, student ID and account status are required." }, { status: 400 });
     const { data: teacher, error: teacherError } = await supabaseAdmin.from("teachers").select("id").eq("id", teacherId).maybeSingle();
     if (teacherError) return NextResponse.json({ success: false, error: teacherError.message }, { status: 500 });
@@ -78,22 +83,25 @@ export async function POST(request: NextRequest) {
       : [];
     const updateData: { is_active: boolean; admission_date?: string; admission_history?: typeof history } = { is_active: isActive };
     const isReadmission = isActive && !currentStudent.is_active;
+    const lastAdmission = currentStudent.admission_date ? String(currentStudent.admission_date).slice(0, 10) : null;
+    const lastDeactivation = history.filter((entry) => entry.type === "Deactivation").map((entry) => entry.date.slice(0, 10)).sort().at(-1);
+    if ((!isActive && currentStudent.is_active && lastAdmission && effectiveDate < lastAdmission) || (isReadmission && lastDeactivation && effectiveDate < lastDeactivation)) {
+      return NextResponse.json({ success: false, error: "The selected date precedes the previous status date." }, { status: 400 });
+    }
     if (!isActive && currentStudent.is_active) {
-      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-      if (!history.some((entry) => entry.date.slice(0, 10) === today && entry.type === "Deactivation")) {
-        history.push({ date: today, type: "Deactivation", recordedAt: new Date().toISOString() });
+      if (!history.some((entry) => entry.date.slice(0, 10) === effectiveDate && entry.type === "Deactivation")) {
+        history.push({ date: effectiveDate, type: "Deactivation", recordedAt: new Date().toISOString() });
       }
       updateData.admission_history = history;
     }
     if (isReadmission) {
       const admissionDate = currentStudent.admission_date ? String(currentStudent.admission_date).slice(0, 10) : null;
-      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
       const nextHistory = [...history];
       if (admissionDate && !nextHistory.some((entry) => entry.date.slice(0, 10) === admissionDate)) {
         nextHistory.push({ date: admissionDate, type: "Initial admission" });
       }
-      nextHistory.push({ date: today, type: "Re-admission", recordedAt: new Date().toISOString() });
-      updateData.admission_date = today;
+      nextHistory.push({ date: effectiveDate, type: "Re-admission", recordedAt: new Date().toISOString() });
+      updateData.admission_date = effectiveDate;
       updateData.admission_history = nextHistory;
     }
 
