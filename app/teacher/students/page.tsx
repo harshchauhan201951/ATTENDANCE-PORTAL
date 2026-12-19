@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import { AdmissionDateTimeline } from "../../../components/admission-date-timeline";
@@ -71,6 +71,14 @@ export default function TeacherStudentsPage() {
   const [statusUpdatingId, setStatusUpdatingId] = useState<number | null>(null);
   const [statusStudent, setStatusStudent] = useState<Student | null>(null);
   const [statusDate, setStatusDate] = useState("");
+  const statusDateInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!statusStudent) return;
+    const input = statusDateInput.current;
+    input?.focus();
+    try { input?.showPicker?.(); } catch { /* The date field remains available to open the calendar. */ }
+  }, [statusStudent]);
 
   function openStatusDate(student: Student) {
     const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -3734,12 +3742,12 @@ export default function TeacherStudentsPage() {
             <h2 id="student-status-date-title" style={{ margin: 0, fontSize: 20 }}>{statusStudent.is_active ? "Deactivate student" : "Re-admit student"}</h2>
             <p style={{ margin: 0 }}>{statusStudent.student_name || "Student"}</p>
             <label style={{ display: "grid", gap: 6, fontWeight: 600 }}>{statusStudent.is_active ? "Deactivation date" : "Re-admission date"}
-              <input autoFocus required type="date" value={statusDate} max={new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date())} onChange={(event) => setStatusDate(event.target.value)} style={{ padding: 10, border: "1px solid #94a3b8", borderRadius: 8, colorScheme: "light" }} />
+              <input ref={statusDateInput} required type="date" value={statusDate} max={new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date())} onClick={(event) => { try { event.currentTarget.showPicker?.(); } catch { /* Native picker remains available. */ } }} onChange={(event) => setStatusDate(event.target.value)} style={{ padding: 10, border: "1px solid #94a3b8", borderRadius: 8, colorScheme: "light" }} />
             </label>
             {error && <p role="alert" style={{ color: "#991b1b", margin: 0 }}>{error}</p>}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
               <button type="button" disabled={statusUpdatingId !== null} onClick={() => setStatusStudent(null)} style={{ padding: "8px 14px" }}>Cancel</button>
-              <button type="submit" disabled={statusUpdatingId !== null} style={{ padding: "8px 14px", borderRadius: 8, background: "#1d4ed8", color: "white" }}>{statusUpdatingId !== null ? "Saving..." : "Confirm"}</button>
+              <button type="submit" disabled={statusUpdatingId !== null} style={{ padding: "8px 14px", borderRadius: 8, background: "#1d4ed8", color: "white" }}>{statusUpdatingId !== null ? "Saving..." : "Apply"}</button>
             </div>
           </form>
         </div>
