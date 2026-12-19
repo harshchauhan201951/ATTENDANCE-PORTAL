@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
-import { isStudentRecordVisibleOnDate } from "../../../lib/admission-date";
+import { isOnOrAfterAdmission } from "../../../lib/admission-date";
 import { getEffectiveAttendanceDate } from "../../../lib/managed-attendance";
 
 const supabase = createClient(
@@ -15,7 +15,6 @@ type Student = {
   student_name: string | null;
   student_username: string;
   admission_date?: string | null;
-  admission_history?: { date: string; type?: string }[] | null;
 };
 
 type AttendanceRecord = {
@@ -69,7 +68,7 @@ export default function TeacherAttendancePage() {
     setMessage("");
 
     try {
-      const savedTeacherId = Number(localStorage.getItem("attendance_teacher_id") || "0"); if (!savedTeacherId) { throw new Error("Teacher session not found."); } const displayTeacherName = localStorage.getItem("teacherName") || localStorage.getItem("teacher_name") || localStorage.getItem("teacherUsername") || localStorage.getItem("teacher_username") || "Teacher"; setTeacherDisplayName(displayTeacherName); let assignedStudentIds: number[] = []; if (savedTeacherId !== 1) { const { data: assignedData, error: assignedError } = await supabase.rpc("get_teacher_assigned_student_ids", { p_teacher_id: savedTeacherId }); if (assignedError) throw new Error(assignedError.message); assignedStudentIds = (assignedData || []).map((item: { student_id: number }) => Number(item.student_id)); } let studentQuery = supabase.from("students").select("id, student_name, student_username, admission_date, admission_history, is_active").order("id", { ascending: true }); if (savedTeacherId !== 1) { if (assignedStudentIds.length === 0) { setStudents([]); setAttendance([]); setLoading(false); return; } studentQuery = studentQuery.in("id", assignedStudentIds); } const { data: studentData, error: studentError } = await studentQuery;
+      const savedTeacherId = Number(localStorage.getItem("attendance_teacher_id") || "0"); if (!savedTeacherId) { throw new Error("Teacher session not found."); } const displayTeacherName = localStorage.getItem("teacherName") || localStorage.getItem("teacher_name") || localStorage.getItem("teacherUsername") || localStorage.getItem("teacher_username") || "Teacher"; setTeacherDisplayName(displayTeacherName); let assignedStudentIds: number[] = []; if (savedTeacherId !== 1) { const { data: assignedData, error: assignedError } = await supabase.rpc("get_teacher_assigned_student_ids", { p_teacher_id: savedTeacherId }); if (assignedError) throw new Error(assignedError.message); assignedStudentIds = (assignedData || []).map((item: { student_id: number }) => Number(item.student_id)); } let studentQuery = supabase.from("students").select("id, student_name, student_username, admission_date, is_active").eq("is_active", true).order("id", { ascending: true }); if (savedTeacherId !== 1) { if (assignedStudentIds.length === 0) { setStudents([]); setAttendance([]); setLoading(false); return; } studentQuery = studentQuery.in("id", assignedStudentIds); } const { data: studentData, error: studentError } = await studentQuery;
 
       if (studentError) {
         throw new Error(studentError.message);
@@ -82,9 +81,9 @@ export default function TeacherAttendancePage() {
       }
 
       const loadedStudents = (studentData || []) as Student[];
-      const studentsById = new Map(loadedStudents.map((student) => [Number(student.id), student]));
+      const admissionDates = new Map(loadedStudents.map((student) => [Number(student.id), student.admission_date]));
       setStudents(loadedStudents);
-      setAttendance((attendanceData || []).filter((record) => isStudentRecordVisibleOnDate(studentsById.get(Number(record.student_id))?.admission_date, studentsById.get(Number(record.student_id))?.admission_history, record.attendance_date)));
+      setAttendance((attendanceData || []).filter((record) => isOnOrAfterAdmission(admissionDates.get(Number(record.student_id)), record.attendance_date)));
 
       let extraAttendanceQuery = supabase.from("extra_class_attendance")
         .select("id, student_id, extra_class_date, status, subject, remarks")
@@ -98,7 +97,7 @@ export default function TeacherAttendancePage() {
         setExtraAttendance([]);
       } else {
         setExtraAttendance((extraAttendanceData || []).filter((record) =>
-          isStudentRecordVisibleOnDate(studentsById.get(Number(record.student_id))?.admission_date, studentsById.get(Number(record.student_id))?.admission_history, getEffectiveAttendanceDate(record.extra_class_date, record.remarks))
+          isOnOrAfterAdmission(admissionDates.get(Number(record.student_id)), getEffectiveAttendanceDate(record.extra_class_date, record.remarks))
         ) as ExtraAttendanceRecord[]);
       }
     } catch (error) {
@@ -116,11 +115,11 @@ export default function TeacherAttendancePage() {
     const text = search.trim().toLowerCase();
 
     if (!text) {
-      return students.filter((student) => isStudentRecordVisibleOnDate(student.admission_date, student.admission_history, selectedDate));
+      return students.filter((student) => isOnOrAfterAdmission(student.admission_date, selectedDate));
     }
 
     return students.filter((student) => {
-      if (!isStudentRecordVisibleOnDate(student.admission_date, student.admission_history, selectedDate)) return false;
+      if (!isOnOrAfterAdmission(student.admission_date, selectedDate)) return false;
       const name = student.student_name?.toLowerCase() || "";
       const username = student.student_username.toLowerCase();
 
