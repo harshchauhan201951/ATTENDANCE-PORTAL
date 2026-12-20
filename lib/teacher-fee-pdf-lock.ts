@@ -44,7 +44,7 @@ export function buildTeacherFeePdfLocks(studentIds: number[], feeRows: any[], st
     const record = grouped.get(id);
     if (!record) { locks.set(id, { locked: false, pending: false, dues: false, months: [], message: "", shortStatus: "" }); continue; }
     const months = Array.from(record.months);
-    const reason = record.pending && record.dues ? "लंबित फीस और बकाया के कारण परिणाम लॉक है" : record.pending ? "लंबित फीस के कारण परिणाम लॉक है" : "बकाया फीस के कारण परिणाम लॉक है";
+    const reason = "फीस जमा न होने के कारण परिणाम लॉक है";
     const shortStatus = record.pending && record.dues ? "दोनों बकाया" : record.pending ? "फीस लंबित" : "फीस बकाया";
     locks.set(id, { locked: true, pending: record.pending, dues: record.dues, months, message: `${reason}${months.length ? ` (${months.join(", ")})` : ""}।`, shortStatus });
   }
