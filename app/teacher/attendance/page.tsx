@@ -204,7 +204,7 @@ export default function TeacherAttendancePage() {
     setSaving(true);
     setMessage("");
     const saveAbortController = new AbortController();
-    const saveTimeout = window.setTimeout(() => saveAbortController.abort(), 30000);
+    const saveTimeout = window.setTimeout(() => saveAbortController.abort(), 15000);
     try {
       const teacherId = Number(localStorage.getItem("attendance_teacher_id") || "0");
       const rows = dateDrafts.map(([key, status]) => ({
@@ -216,6 +216,7 @@ export default function TeacherAttendancePage() {
       const { data: savedRows, error } = await supabase
         .from("attendance")
         .upsert(rows, { onConflict: "student_id,attendance_date" })
+        .abortSignal(saveAbortController.signal)
         .select("id, student_id, attendance_date, status");
       if (error) throw new Error(error.message);
       const changedRows = rows.filter((row) => {
@@ -635,7 +636,7 @@ export default function TeacherAttendancePage() {
                 disabled={saving || !Object.keys(attendanceDraft).some((key) => key.startsWith(`${selectedDate}:`))}
                 onClick={saveAttendance}
               >
-                <Icon name="save" /> Save Attendance
+                <Icon name="save" /> {saving ? "Saving attendance…" : "Save Attendance"}
               </button>
             </section>
 
