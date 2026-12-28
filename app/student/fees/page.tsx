@@ -5,6 +5,7 @@ import { supabase } from "../../lib/supabase";
 import { downloadPdfFile } from "../../../lib/download-pdf";
 import { buildFeeReceiptPdf } from "../../../lib/fee-receipt-pdf";
 import { getFeeAmounts } from "../../../lib/fee-amounts";
+import { getFeeReceiptBalance } from "../../../lib/fee-receipt-balance";
 import StudentExportOptions from "../_components/student-export-options";
 import { getMonthlyFeeRate, getStudentClassLabel } from "../../../lib/fee-rates";
 import { getAdmissionFeeCycle, isAdmissionFeeVisible } from "../../../lib/admission-fee-cycle";
@@ -1028,6 +1029,7 @@ export default function StudentFeesPage() {
       const receiptNumber = `RA-FEE-${fee.id}-${fee.year}`;
       const studentName = localStorage.getItem("studentName") || localStorage.getItem("student_name") || "Student";
       const feeAmounts = getFeeAmounts(fee);
+      const receiptBalance = getFeeReceiptBalance(fees, fee, (month) => months[month] || `Month ${month}`);
       const doc = await buildFeeReceiptPdf({
         receiptNumber,
         studentName,
@@ -1045,12 +1047,7 @@ export default function StudentFeesPage() {
         paymentDate: String(fee.payment_date || "—"),
         transactionId: String(fee.transaction_id || "—"),
         remarks: String(fee.remarks || "—"),
-        totalFees: fees.reduce((sum, item) => sum + Number(item.amount || 0), 0),
-        totalPaid: fees.reduce((sum, item) => sum + getFeeAmounts(item).paid, 0),
-        pendingMonths: fees.filter((item) => getFeeAmounts(item).dues > 0 || String(item.status || "").toUpperCase() === "PENDING").map((item) => ({
-          period: `${months[item.month] || `Month ${item.month}`} ${item.year}`,
-          amount: getFeeAmounts(item).dues,
-        })),
+        ...receiptBalance,
         portalUrl: `${window.location.origin}/student/dashboard`,
       });
       downloadPdfFile(doc, `RACER_ACADEMY_${receiptNumber}.pdf`);

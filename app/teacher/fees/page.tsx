@@ -9,6 +9,7 @@ import { downloadPdfPagesAsImages } from "../../../lib/academy-report-export";
 import { buildFeeReceiptPdf } from "../../../lib/fee-receipt-pdf";
 import { isStudentFeePeriodVisible } from "../../../lib/admission-date";
 import { getFeeAmounts } from "../../../lib/fee-amounts";
+import { getFeeReceiptBalance } from "../../../lib/fee-receipt-balance";
 import { getMonthlyFeeRate, getStudentClassLabel } from "../../../lib/fee-rates";
 import { getAdmissionFeeCycle, isAdmissionFeeVisible } from "../../../lib/admission-fee-cycle";
 
@@ -1628,6 +1629,8 @@ export default function TeacherFeesPage() {
       const monthName = getMonthName(fee.month);
       const receiptNumber = `RA-${fee.year}-${String(fee.month).padStart(2, "0")}-${fee.id}`;
       const feeAmounts = getFeeAmounts(fee);
+      const studentFees = fees.filter((item) => Number(item.student_id) === Number(fee.student_id));
+      const receiptBalance = getFeeReceiptBalance(studentFees, fee, (month) => getMonthName(month));
       const doc = await buildFeeReceiptPdf({
         receiptNumber,
         studentName,
@@ -1645,12 +1648,7 @@ export default function TeacherFeesPage() {
         paymentDate: String(fee.payment_date || "—"),
         transactionId: String(fee.transaction_id || "—"),
         remarks: String(fee.remarks || "—"),
-        totalFees: fees.filter((item) => Number(item.student_id) === Number(fee.student_id)).reduce((sum, item) => sum + Number(item.amount || 0), 0),
-        totalPaid: fees.filter((item) => Number(item.student_id) === Number(fee.student_id)).reduce((sum, item) => sum + getFeeAmounts(item).paid, 0),
-        pendingMonths: fees.filter((item) => Number(item.student_id) === Number(fee.student_id) && (getFeeAmounts(item).dues > 0 || String(item.status || "").toUpperCase() === "PENDING")).map((item) => ({
-          period: `${getMonthName(Number(item.month))} ${item.year}`,
-          amount: getFeeAmounts(item).dues,
-        })),
+        ...receiptBalance,
         portalUrl: `${window.location.origin}/student/dashboard`,
       });
       downloadPdfFile(doc, `RACER_ACADEMY_${receiptNumber}.pdf`);
