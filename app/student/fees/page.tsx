@@ -373,11 +373,11 @@ function FeesReferenceVip({
               title="Student Fee History"
               fileName="RACER_ACADEMY_STUDENT_FEE_HISTORY"
               headers={["Month", "Year", "Amount (INR)", "Dues (INR)", "Status", "Payment Date", "Payment Mode", "Transaction ID", "Remarks"]}
-              rows={fees.map((fee) => [formatMonth(fee), fee.year, Number(fee.amount || 0), Number(fee.dues_amount ?? 0), statusText(fee), fee.payment_date || "—", fee.payment_mode || "—", fee.transaction_id || "—", fee.remarks || "—"])}
+              rows={fees.map((fee) => [formatMonth(fee), fee.year, Number(fee.amount || 0), getFeeAmounts(fee).dues, statusText(fee), fee.payment_date || "—", fee.payment_mode || "—", fee.transaction_id || "—", fee.remarks || "—"])}
             />
           </div>
 
-          {fees.length === 0 ? <div style={{ padding: 16, textAlign: 'center', color: '#7284a4', fontSize: 8 }}>No payment history yet.</div> : fees.map((fee) => <article key={fee.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 8, borderTop: '1px solid #eef2f7' }}><div style={{ width: 31, height: 31, borderRadius: 10, background: String(fee.status).toUpperCase() === 'PENDING' ? '#fff3d8' : '#e4fbef', color: String(fee.status).toUpperCase() === 'PENDING' ? '#a56b00' : '#0a9662', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 10 }}>₹</div><div style={{ minWidth: 0, flex: 1 }}><strong style={{ display: 'block', fontSize: 8.5, color: '#1b356e' }}>{formatMonth(fee)} {fee.year}</strong><span style={{ display: 'block', marginTop: 2, fontSize: 6.5, color: '#7485a4' }}>{fee.payment_mode || '—'} • {fee.payment_date || 'Not paid'}</span></div><div style={{ textAlign: 'right' }}><strong style={{ display: 'block', fontSize: 9, color: '#1b356e' }}>{formatAmount(Number(fee.amount || 0))}</strong><small style={{ display: 'block', marginTop: 2, color: '#7185a0', fontSize: 6.5 }}>Dues: {formatAmount(Number(fee.dues_amount ?? 0))}</small><span style={{ display: 'inline-block', marginTop: 2, padding: '4px 5px', borderRadius: 999, background: statusBg(fee), color: statusColor(fee), fontSize: 5.5, fontWeight: 900 }}>{statusText(fee)}</span></div></article>)}
+          {fees.length === 0 ? <div style={{ padding: 16, textAlign: 'center', color: '#7284a4', fontSize: 8 }}>No payment history yet.</div> : fees.map((fee) => <article key={fee.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 8, borderTop: '1px solid #eef2f7' }}><div style={{ width: 31, height: 31, borderRadius: 10, background: getFeeAmounts(fee).dues > 0 ? '#fff3d8' : '#e4fbef', color: getFeeAmounts(fee).dues > 0 ? '#a56b00' : '#0a9662', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 10 }}>₹</div><div style={{ minWidth: 0, flex: 1 }}><strong style={{ display: 'block', fontSize: 8.5, color: '#1b356e' }}>{formatMonth(fee)} {fee.year}</strong><span style={{ display: 'block', marginTop: 2, fontSize: 6.5, color: '#7485a4' }}>{fee.payment_mode || '—'} • {fee.payment_date || 'Not paid'}</span></div><div style={{ textAlign: 'right' }}><strong style={{ display: 'block', fontSize: 9, color: '#1b356e' }}>{formatAmount(Number(fee.amount || 0))}</strong><small style={{ display: 'block', marginTop: 2, color: '#7185a0', fontSize: 6.5 }}>Dues: {formatAmount(getFeeAmounts(fee).dues)}</small><span style={{ display: 'inline-block', marginTop: 2, padding: '4px 5px', borderRadius: 999, background: statusBg(fee), color: statusColor(fee), fontSize: 5.5, fontWeight: 900 }}>{statusText(fee)}</span></div></article>)}
         </section>
 
         <section style={{ background: 'linear-gradient(135deg,#f2edff,#f8fbff)', border: '1px solid #e2ddfb', borderRadius: 17, padding: 11, marginBottom: 9 }}>
@@ -651,7 +651,7 @@ export default function StudentFeesPage() {
       } = await supabase
         .from("fees")
         .select(
-          "id, student_id, month, year, amount, status, payment_date, transaction_id, remarks, payment_mode, created_at"
+          "id, student_id, month, year, amount, dues_amount, status, payment_date, transaction_id, remarks, payment_mode, created_at"
         )
         .eq(
           "student_id",
@@ -702,7 +702,7 @@ export default function StudentFeesPage() {
       } = await supabase
         .from("fees")
         .select(
-          "id, student_id, month, year, amount, status, payment_date, transaction_id, remarks, payment_mode, created_at"
+          "id, student_id, month, year, amount, dues_amount, status, payment_date, transaction_id, remarks, payment_mode, created_at"
         )
         .eq(
           "student_id",
@@ -1067,40 +1067,10 @@ export default function StudentFeesPage() {
     );
 
   const submittedFees =
-    fees
-      .filter(
-        (fee) =>
-          String(
-            fee.status
-          ).toUpperCase() ===
-          "SUBMITTED"
-      )
-      .reduce(
-        (sum, fee) =>
-          sum +
-          Number(
-            fee.amount || 0
-          ),
-        0
-      );
+    fees.reduce((sum, fee) => sum + getFeeAmounts(fee).paid, 0);
 
   const pendingFees =
-    fees
-      .filter(
-        (fee) =>
-          String(
-            fee.status
-          ).toUpperCase() ===
-          "PENDING"
-      )
-      .reduce(
-        (sum, fee) =>
-          sum +
-          Number(
-            fee.amount || 0
-          ),
-        0
-      );
+    fees.reduce((sum, fee) => sum + getFeeAmounts(fee).dues, 0);
 
   if (isMobileVip && !loading) {
     return (
@@ -1294,7 +1264,7 @@ export default function StudentFeesPage() {
                     styles.label
                   }
                 >
-                  Submitted
+                  Paid
                 </p>
 
                 <h2
