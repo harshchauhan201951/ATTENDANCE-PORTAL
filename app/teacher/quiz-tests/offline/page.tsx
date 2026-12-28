@@ -27,6 +27,8 @@ export default function TeacherOfflineTestsPage() {
   const [date, setDate] = useState(today);
   const [totalMarks, setTotalMarks] = useState("");
   const [marksByStudent, setMarksByStudent] = useState<Record<number, string>>({});
+  const [attendanceByStudent, setAttendanceByStudent] = useState<Record<number, string>>({});
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
   const [results, setResults] = useState<Result[]>([]);
   const [selectedTestId, setSelectedTestId] = useState<number | null>(null);
   const [editingTestId, setEditingTestId] = useState<number | null>(null);
@@ -64,12 +66,49 @@ export default function TeacherOfflineTestsPage() {
   }, [loadWorkspace]);
 
   const classStudents = useMemo(() => students.filter((student) => student.is_active !== false).sort((a, b) => String(a.class_name || "").localeCompare(String(b.class_name || ""), undefined, { numeric: true, sensitivity: "base" }) || String(a.student_name || "").localeCompare(String(b.student_name || ""), undefined, { sensitivity: "base" })), [students]);
-  const rows = useMemo(() => classStudents.map((student) => ({ student, marks: marksByStudent[student.id] || "" })), [classStudents, marksByStudent]);
+  const rows = useMemo(() => classStudents.map((student) => {
+    const attendanceStatus = attendanceByStudent[student.id] || "";
+    return {
+      student,
+      attendanceStatus,
+      marks: marksByStudent[student.id] ?? (attendanceStatus === "absent" ? "0" : ""),
+    };
+  }), [classStudents, marksByStudent, attendanceByStudent]);
   const enteredCount = rows.filter((row) => row.marks.trim() !== "").length;
   const enteredSum = rows.reduce((sum, row) => sum + (row.marks.trim() === "" ? 0 : Number(row.marks)), 0);
   const average = enteredCount ? enteredSum / enteredCount : 0;
+  const absentCount = rows.filter((row) => row.attendanceStatus === "absent").length;
   const nextTestNumber = useMemo(() => Math.max(tests.length, ...tests.map((test) => Number(test.title.match(/Offline Quiz Test\s*(\d+)/i)?.[1] || 0))) + 1, [tests]);
   const nextTestTitle = `Offline Quiz Test ${nextTestNumber}`;
+
+  useEffect(() => {
+    let current = true;
+    const studentIds = classStudents.map((student) => Number(student.id));
+    setAttendanceByStudent({});
+    if (!date || studentIds.length === 0) {
+      setAttendanceLoading(false);
+      return () => { current = false; };
+    }
+
+    setAttendanceLoading(true);
+    void (async () => {
+      const { data, error } = await supabase
+        .from("attendance")
+        .select("student_id,status")
+        .eq("attendance_date", date)
+        .in("student_id", studentIds);
+      if (!current) return;
+      if (error) {
+        setMessage(`Could not load attendance for ${date}: ${error.message}`);
+        setAttendanceByStudent({});
+      } else {
+        setAttendanceByStudent(Object.fromEntries((data || []).map((record) => [Number(record.student_id), String(record.status || "").toLowerCase()])));
+      }
+      setAttendanceLoading(false);
+    })();
+
+    return () => { current = false; };
+  }, [classStudents, date]);
 
   async function showTest(test: OfflineTest) {
     setSelectedTestId(test.id);
@@ -425,12 +464,15 @@ export default function TeacherOfflineTestsPage() {
                 <div className="min-w-0 rounded-xl bg-cyan-50 p-2 sm:p-3"><p className="break-words text-[9px] font-bold uppercase text-cyan-700 sm:text-[10px]">Marks entered</p><p className="mt-1 text-base font-black text-cyan-800 sm:text-lg">{enteredCount}/{rows.length}</p></div>
                 <div className="min-w-0 rounded-xl bg-indigo-50 p-2 sm:p-3"><p className="break-words text-[9px] font-bold uppercase text-indigo-700 sm:text-[10px]">Current average</p><p className="mt-1 whitespace-nowrap text-sm font-black text-indigo-800 sm:text-lg">{average.toFixed(2)} / {Number(totalMarks) || 100}</p></div>
               </div>
+              <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+                {attendanceLoading ? `Loading attendance for ${date}…` : absentCount ? `${absentCount} student${absentCount === 1 ? " is" : "s are"} marked absent on ${date}; their marks are set to 0.` : `Attendance checked for ${date}.`}
+              </p>
               <div className="mt-4 hidden overflow-hidden rounded-xl border border-slate-200 sm:block">
                 <div className="grid grid-cols-[42px_minmax(220px,1.6fr)_minmax(95px,.7fr)_minmax(135px,1fr)_minmax(115px,.75fr)_minmax(145px,1fr)] gap-2 bg-slate-50 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-slate-500"><span>#</span><span>Student name</span><span>Class</span><span>Student UID</span><span className="text-right">Total marks</span><span className="text-right">Obtained marks</span></div>
-                <div className="divide-y divide-slate-100">{rows.map((row, index) => <div key={row.student.id} className="grid grid-cols-[42px_minmax(220px,1.6fr)_minmax(95px,.7fr)_minmax(135px,1fr)_minmax(115px,.75fr)_minmax(145px,1fr)] items-center gap-2 px-3 py-2"><span className="text-xs font-bold text-slate-400">{index + 1}</span><span className="truncate text-sm font-bold text-slate-800">{row.student.student_name || "Unnamed student"}</span><span className="truncate rounded-md bg-slate-100 px-1.5 py-1 text-center text-[10px] font-bold text-slate-600">{row.student.class_name || "—"}</span><span className="truncate text-xs font-semibold text-slate-500">{row.student.student_username || `SDUID-${row.student.id}`}</span><span className="text-right text-sm font-bold tabular-nums text-slate-600">{Number(totalMarks) || 100}</span><input aria-label={`Obtained marks for ${row.student.student_name || "student"}`} type="number" min="0" max={Number(totalMarks) || 100} step="0.01" placeholder="Marks" value={row.marks} onChange={(event) => setMarksByStudent((current) => ({ ...current, [row.student.id]: event.target.value }))} className="h-9 w-full rounded-lg border border-slate-200 px-2 text-right text-sm font-black tabular-nums outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100" /></div>)}</div>
+                <div className="divide-y divide-slate-100">{rows.map((row, index) => <div key={row.student.id} className="grid grid-cols-[42px_minmax(220px,1.6fr)_minmax(95px,.7fr)_minmax(135px,1fr)_minmax(115px,.75fr)_minmax(145px,1fr)] items-center gap-2 px-3 py-2"><span className="text-xs font-bold text-slate-400">{index + 1}</span><span className="min-w-0 truncate text-sm font-bold text-slate-800">{row.student.student_name || "Unnamed student"}{row.attendanceStatus === "absent" ? <small className="ml-2 rounded-full bg-red-50 px-2 py-1 text-[9px] font-black text-red-700">ABSENT · 0</small> : null}</span><span className="truncate rounded-md bg-slate-100 px-1.5 py-1 text-center text-[10px] font-bold text-slate-600">{row.student.class_name || "—"}</span><span className="truncate text-xs font-semibold text-slate-500">{row.student.student_username || `SDUID-${row.student.id}`}</span><span className="text-right text-sm font-bold tabular-nums text-slate-600">{Number(totalMarks) || 100}</span><input aria-label={`Obtained marks for ${row.student.student_name || "student"}`} type="number" min="0" max={Number(totalMarks) || 100} step="0.01" placeholder="Marks" value={row.marks} onChange={(event) => setMarksByStudent((current) => ({ ...current, [row.student.id]: event.target.value }))} className="h-9 w-full rounded-lg border border-slate-200 px-2 text-right text-sm font-black tabular-nums outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100" /></div>)}</div>
               </div>
-              <div className="mt-4 space-y-2 sm:hidden">{rows.map((row, index) => <article key={row.student.id} className="rounded-xl border border-slate-200 bg-white p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-black text-slate-800">{index + 1}. {row.student.student_name || "Unnamed student"}</p><p className="mt-1 truncate text-[10px] font-semibold text-slate-500">Class {row.student.class_name || "—"} · UID {row.student.student_username || `SDUID-${row.student.id}`}</p></div><label className="w-24 shrink-0 text-right text-[9px] font-bold uppercase text-slate-500">Obtained / {Number(totalMarks) || 100}<input aria-label={`Obtained marks for ${row.student.student_name || "student"}`} type="number" min="0" max={Number(totalMarks) || 100} step="0.01" placeholder="Marks" value={row.marks} onChange={(event) => setMarksByStudent((current) => ({ ...current, [row.student.id]: event.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-2 text-right text-sm font-black tabular-nums outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100" /></label></div></article>)}</div>
-              <div className="mt-4 flex min-w-0 flex-col justify-between gap-3 sm:flex-row sm:items-center"><p className="text-[11px] text-slate-500">Marks stay on this screen until you press <strong>Save</strong>. Enter <strong>0</strong> for absent students so the class average includes everyone.</p><div className="flex flex-wrap gap-2"><button type="button" onClick={saveTest} disabled={saving || loading || rows.length === 0} className="min-h-11 rounded-xl bg-cyan-700 px-5 py-3 text-sm font-black text-white shadow-md shadow-cyan-100 transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:opacity-50">{saving ? "Saving student marks…" : editingTestId ? "Update saved test" : "Save test and all marks"}</button>{editingTestId ? <button type="button" onClick={cancelEdit} disabled={saving} className="min-h-11 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600">Cancel edit</button> : null}</div></div>
+              <div className="mt-4 space-y-2 sm:hidden">{rows.map((row, index) => <article key={row.student.id} className="rounded-xl border border-slate-200 bg-white p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-black text-slate-800">{index + 1}. {row.student.student_name || "Unnamed student"}</p>{row.attendanceStatus === "absent" ? <span className="mt-1 inline-block rounded-full bg-red-50 px-2 py-1 text-[9px] font-black text-red-700">ABSENT · 0</span> : null}<p className="mt-1 truncate text-[10px] font-semibold text-slate-500">Class {row.student.class_name || "—"} · UID {row.student.student_username || `SDUID-${row.student.id}`}</p></div><label className="w-24 shrink-0 text-right text-[9px] font-bold uppercase text-slate-500">Obtained / {Number(totalMarks) || 100}<input aria-label={`Obtained marks for ${row.student.student_name || "student"}`} type="number" min="0" max={Number(totalMarks) || 100} step="0.01" placeholder="Marks" value={row.marks} onChange={(event) => setMarksByStudent((current) => ({ ...current, [row.student.id]: event.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-2 text-right text-sm font-black tabular-nums outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100" /></label></div></article>)}</div>
+              <div className="mt-4 flex min-w-0 flex-col justify-between gap-3 sm:flex-row sm:items-center"><p className="text-[11px] text-slate-500">Marks stay on this screen until you press <strong>Save</strong>. Absent students are marked with attendance and start at <strong>0</strong>.</p><div className="flex flex-wrap gap-2"><button type="button" onClick={saveTest} disabled={saving || loading || attendanceLoading || rows.length === 0} className="min-h-11 rounded-xl bg-cyan-700 px-5 py-3 text-sm font-black text-white shadow-md shadow-cyan-100 transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:opacity-50">{saving ? "Saving student marks…" : editingTestId ? "Update saved test" : "Save test and all marks"}</button>{editingTestId ? <button type="button" onClick={cancelEdit} disabled={saving} className="min-h-11 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600">Cancel edit</button> : null}</div></div>
             </> : <div className="mt-5 rounded-xl border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-500">{loading ? "Loading all students…" : "No active students are available in your roster."}</div>}
           </section>
 
