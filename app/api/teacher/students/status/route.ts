@@ -84,8 +84,7 @@ export async function POST(request: NextRequest) {
     const updateData: { is_active: boolean; admission_date?: string; admission_history?: typeof history } = { is_active: isActive };
     const isReadmission = isActive && !currentStudent.is_active;
     const lastAdmission = currentStudent.admission_date ? String(currentStudent.admission_date).slice(0, 10) : null;
-    const lastDeactivation = history.filter((entry) => entry.type === "Deactivation").map((entry) => entry.date.slice(0, 10)).sort().at(-1);
-    if ((!isActive && currentStudent.is_active && lastAdmission && effectiveDate < lastAdmission) || (isReadmission && lastDeactivation && effectiveDate < lastDeactivation)) {
+    if (!isActive && currentStudent.is_active && lastAdmission && effectiveDate < lastAdmission) {
       return NextResponse.json({ success: false, error: "The selected date precedes the previous status date." }, { status: 400 });
     }
     if (!isActive && currentStudent.is_active) {
@@ -96,11 +95,16 @@ export async function POST(request: NextRequest) {
     }
     if (isReadmission) {
       const admissionDate = currentStudent.admission_date ? String(currentStudent.admission_date).slice(0, 10) : null;
-      const nextHistory = [...history];
-      if (admissionDate && !nextHistory.some((entry) => entry.date.slice(0, 10) === admissionDate)) {
+      // A teacher may correct a student's re-admission to an earlier historical
+      // date. Status events after that date are no longer applicable and must be
+      // removed so the selected re-admission becomes the current status.
+      const nextHistory = history.filter((entry) => entry.date.slice(0, 10) <= effectiveDate);
+      if (admissionDate && admissionDate <= effectiveDate && !nextHistory.some((entry) => entry.date.slice(0, 10) === admissionDate && (entry.type === "Initial admission" || entry.type === "Re-admission"))) {
         nextHistory.push({ date: admissionDate, type: "Initial admission" });
       }
-      nextHistory.push({ date: effectiveDate, type: "Re-admission", recordedAt: new Date().toISOString() });
+      if (!nextHistory.some((entry) => entry.date.slice(0, 10) === effectiveDate && entry.type === "Re-admission")) {
+        nextHistory.push({ date: effectiveDate, type: "Re-admission", recordedAt: new Date().toISOString() });
+      }
       updateData.admission_date = effectiveDate;
       updateData.admission_history = nextHistory;
     }
