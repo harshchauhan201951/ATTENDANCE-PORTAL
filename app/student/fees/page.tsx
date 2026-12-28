@@ -1045,6 +1045,13 @@ export default function StudentFeesPage() {
         paymentDate: String(fee.payment_date || "—"),
         transactionId: String(fee.transaction_id || "—"),
         remarks: String(fee.remarks || "—"),
+        totalFees: fees.reduce((sum, item) => sum + Number(item.amount || 0), 0),
+        totalPaid: fees.reduce((sum, item) => sum + getFeeAmounts(item).paid, 0),
+        pendingMonths: fees.filter((item) => getFeeAmounts(item).dues > 0 || String(item.status || "").toUpperCase() === "PENDING").map((item) => ({
+          period: `${months[item.month] || `Month ${item.month}`} ${item.year}`,
+          amount: getFeeAmounts(item).dues,
+        })),
+        portalUrl: `${window.location.origin}/student/dashboard`,
       });
       downloadPdfFile(doc, `RACER_ACADEMY_${receiptNumber}.pdf`);
     } catch (error) { setError(error instanceof Error ? error.message : "Receipt PDF could not be downloaded."); }

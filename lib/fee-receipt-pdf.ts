@@ -17,6 +17,10 @@ export type FeeReceiptDetails = {
   paymentDate: string;
   transactionId: string;
   remarks: string;
+  totalFees: number;
+  totalPaid: number;
+  pendingMonths: Array<{ period: string; amount: number }>;
+  portalUrl: string;
 };
 
 function drawField(doc: jsPDF, label: string, value: string, x: number, y: number, width: number) {
@@ -146,28 +150,33 @@ export async function buildFeeReceiptPdf(details: FeeReceiptDetails) {
   drawField(doc, "Transaction ID", details.transactionId, 70, 223, 66);
   drawField(doc, "Receipt Date", new Date().toLocaleDateString("en-IN"), 146, 223, 42);
 
-  if (details.remarks && details.remarks !== "—") {
-    doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(222, 231, 242);
-    doc.roundedRect(margin, 240, 113, 22, 4, 4, "FD");
-    doc.setTextColor(111, 128, 151);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(7.5);
-    doc.text("REMARKS", 22, 249);
-    doc.setTextColor(54, 72, 95);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
-    doc.text(doc.splitTextToSize(details.remarks, 96).slice(0, 2), 22, 257);
-  }
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(222, 231, 242);
+  doc.roundedRect(margin, 237, pageWidth - margin * 2, 27, 4, 4, "FD");
+  doc.setTextColor(20, 54, 96);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.text("ACCOUNT SUMMARY", 22, 246);
+  doc.setFontSize(7);
+  doc.setTextColor(80, 98, 123);
+  doc.text(`Total fees: INR ${Number(details.totalFees || 0).toLocaleString("en-IN")}   ·   Paid: INR ${Number(details.totalPaid || 0).toLocaleString("en-IN")}   ·   Outstanding: INR ${details.pendingMonths.reduce((sum, item) => sum + Number(item.amount || 0), 0).toLocaleString("en-IN")}`, 22, 252, { maxWidth: 166 });
+  const pendingText = details.pendingMonths.length
+    ? details.pendingMonths.map((item) => `${item.period} (INR ${Number(item.amount || 0).toLocaleString("en-IN")})`).join("  ·  ")
+    : "No pending months";
+  doc.setFont("helvetica", "normal");
+  doc.text(doc.splitTextToSize(`Pending: ${pendingText}`, 166).slice(0, 2), 22, 258);
 
   // The supplied script sheet is used as a clearly labeled, computer-generated academy wordmark.
-  doc.addImage(digitalMark, "PNG", 20, 264, 69, 22);
+  doc.addImage(digitalMark, "PNG", 20, 267, 55, 17);
   doc.setTextColor(91, 108, 131);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(6.4);
-  doc.text("COMPUTER-GENERATED ACADEMY MARK", 54.5, 289, { align: "center" });
-  doc.addImage(seal, "PNG", 155, 246, 38, 38);
-  doc.text("OFFICIAL ACADEMY SEAL", 174, 289, { align: "center" });
+  doc.text("COMPUTER-GENERATED ACADEMY MARK", 47.5, 287, { align: "center" });
+  doc.addImage(seal, "PNG", 162, 265, 20, 20);
+  doc.text("OFFICIAL ACADEMY SEAL", 172, 287, { align: "center" });
+  doc.setTextColor(20, 80, 145);
+  doc.setFontSize(7);
+  doc.textWithLink("OPEN RACER ACADEMY STUDENT PORTAL", 92, 277, { url: details.portalUrl });
 
   doc.setDrawColor(220, 229, 240);
   doc.line(margin, 292, pageWidth - margin, 292);
