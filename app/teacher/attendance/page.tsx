@@ -633,7 +633,7 @@ export default function TeacherAttendancePage() {
               <button
                 type="button"
                 className="racer-vip-save-btn"
-                disabled={saving || !Object.keys(attendanceDraft).some((key) => key.startsWith(`${selectedDate}:`))}
+                disabled={saving}
                 onClick={saveAttendance}
               >
                 <Icon name="save" /> {saving ? "Saving attendance…" : "Save Attendance"}
