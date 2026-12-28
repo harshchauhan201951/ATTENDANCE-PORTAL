@@ -1348,6 +1348,7 @@ button {
   .racer-teacher-shell .racer-quiz-results [style*="fontSize: 8px"] { font-size: 10px !important; }
 }
 
+
 /* Mark Attendance ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â reference card layout. */
 .racer-teacher-shell .racer-attendance-page .statsGrid,
 .racer-teacher-shell .racer-attendance-page [style*="grid-template-columns"] {
@@ -9250,5 +9251,37 @@ main[data-racer-vip-module="homework"] .homeworkList .deleteButton { border-radi
   }
   .racer-teacher-shell .racer-shared-teacher-module-content[data-teacher-module="timetable"]:has(> main[data-racer-timetable-create="1"]) {
     padding-top: 96px !important;
+  }
+}
+
+/* Student desktop navigation stays anchored while the page content scrolls. */
+@media (min-width: 1025px) {
+  .racer-student-shell .racer-student-desktop-workspace {
+    display: block !important;
+    padding-top: 66px !important;
+  }
+  .racer-student-shell .racer-student-desktop-sidebar {
+    position: fixed !important;
+    top: 66px !important;
+    right: auto !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 248px !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: calc(100dvh - 66px) !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    z-index: 10060 !important;
+  }
+  .racer-student-shell .racer-student-workarea {
+    width: calc(100% - 248px) !important;
+    margin: 0 0 0 248px !important;
+  }
+  .racer-student-shell .racer-student-workarea-fees {
+    padding-top: 10px !important;
+  }
+  .racer-student-shell .racer-student-workarea-fees > .racer-student-module-heading {
+    display: none !important;
   }
 }

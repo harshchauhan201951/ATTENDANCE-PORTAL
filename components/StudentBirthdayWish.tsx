@@ -40,7 +40,16 @@ export default function StudentBirthdayWish({
   const [india, setIndia] = useState(() => indiaDateParts(new Date()));
   const dob = String(dateOfBirth || "").slice(0, 10).split("-").map(Number);
   const hasDob = dob.length === 3 && dob.every(Number.isFinite) && dob[1] >= 1 && dob[1] <= 12 && dob[2] >= 1 && dob[2] <= 31;
-  const birthdayToday = hasDob && dob[1] === Number(india.month) && dob[2] === Number(india.day);
+  const todayUtc = Date.UTC(Number(india.year), Number(india.month) - 1, Number(india.day));
+  const birthdayCandidates = hasDob
+    ? [Number(india.year) - 1, Number(india.year), Number(india.year) + 1].map((year) => ({
+        year,
+        dayOffset: Math.round((todayUtc - Date.UTC(year, dob[1] - 1, dob[2])) / 86_400_000),
+      }))
+    : [];
+  const nearestBirthday = birthdayCandidates.sort((left, right) => Math.abs(left.dayOffset) - Math.abs(right.dayOffset))[0];
+  const birthdayOffset = nearestBirthday?.dayOffset ?? Number.POSITIVE_INFINITY;
+  const birthdayInWindow = hasDob && Math.abs(birthdayOffset) <= 2;
   useEffect(() => {
     const timer = window.setInterval(() => setSlide((current) => (current + 1) % wishes.length), 7000);
     return () => window.clearInterval(timer);
@@ -55,9 +64,22 @@ export default function StudentBirthdayWish({
   }, []);
   useEffect(() => setPortalReady(true), []);
 
-  if (!preview && !birthdayToday) return null;
+  if (!preview && !birthdayInWindow) return null;
 
-  const age = hasDob ? Math.max(0, Number(india.year) - dob[0]) : 12;
+  const age = hasDob && nearestBirthday
+    ? Math.max(0, (birthdayOffset >= 0 ? nearestBirthday.year : nearestBirthday.year - 1) - dob[0])
+    : 12;
+  const birthdayHeading = birthdayOffset === -2
+    ? "दो दिन बाद आपका खास दिन है!"
+    : birthdayOffset === -1
+      ? "कल आपका खास दिन है!"
+      : birthdayOffset === 0
+        ? "आज आपका दिन है!"
+        : birthdayOffset === 1
+          ? "कल आपका जन्मदिन था!"
+          : birthdayOffset === 2
+            ? "दो दिन पहले आपका जन्मदिन था!"
+            : "आपका दिन बहुत खास है!";
   const birthDateLabel = hasDob
     ? new Intl.DateTimeFormat("hi-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }).format(new Date(Date.UTC(dob[0], dob[1] - 1, dob[2], 12)))
     : "";
@@ -85,10 +107,10 @@ export default function StudentBirthdayWish({
       </div>
       <div className="birthday-content">
         <div className="birthday-kicker"><span>🎉 जन्मदिन की हार्दिक शुभकामनाएँ</span></div>
-        <h2>{displayName} जी, आज का दिन आपके नाम!</h2>
+        <h2>{displayName} जी, {birthdayHeading}</h2>
         <div className="birthday-facts">
           {birthDateLabel && <div className="birthday-date"><span aria-hidden="true">🎂</span> जन्मदिन: <strong>{birthDateLabel}</strong></div>}
-          <div className="birthday-age"><span className="birthday-age-icon">✧</span> आज <strong>{age} वर्ष</strong> पूरे</div>
+          <div className="birthday-age"><span className="birthday-age-icon">✧</span> उम्र: <strong>{age} वर्ष</strong></div>
           <div className="birthday-art birthday-art-inline" aria-hidden="true">
             <div className="birthday-halo" />
             <div className="birthday-cake-wrap">

@@ -223,7 +223,7 @@ export default function StudentLayout({ children }: { children: ReactNode }) {
           <div className="racer-student-sidebar-footer"><strong>RACER ACADEMY</strong><small>Learn • Grow • Achieve</small></div>
         </aside>
 
-        <div className="racer-student-workarea">
+        <div className={`racer-student-workarea${desktopModule.key === "fees" ? " racer-student-workarea-fees" : ""}`}>
           <div className="racer-student-module-heading">
             <span className="racer-student-module-heading-icon" aria-hidden="true">{desktopModule.icon}</span>
             <div className="racer-student-module-heading-copy"><h1>{desktopModule.title}</h1><p>{desktopModule.subtitle}</p></div>
