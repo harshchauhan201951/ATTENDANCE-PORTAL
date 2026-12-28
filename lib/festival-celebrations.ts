@@ -91,8 +91,8 @@ export function getActiveFestivalCelebrations(today = indiaTodayKey()): (Festiva
 
   return celebrations
     .map((event) => {
-      const windowStart = shiftDate(event.startDate, -5);
-      const windowEnd = shiftDate(event.endDate, 5);
+      const windowStart = shiftDate(event.startDate, -2);
+      const windowEnd = shiftDate(event.endDate, 2);
       return {
         ...event,
         dateRange: dateLabel(event.startDate),
