@@ -41,6 +41,7 @@ const emptyEditForm: EditForm = {
   negative_marks: "0",
   pass_percentage: "40",
 };
+const OFFLINE_TEST_PREFIX = "[OFFLINE TEST] ";
 
 function normalizeClass(value: unknown) {
   if (typeof value !== "string") return "";
@@ -187,7 +188,7 @@ export default function ManageQuizzesPage() {
       }
 
       setQuizzes(
-        (data || []) as Quiz[]
+        ((data || []) as Quiz[]).filter((quiz) => !String(quiz.title || "").startsWith(OFFLINE_TEST_PREFIX))
       );
     } catch (error) {
       console.error(

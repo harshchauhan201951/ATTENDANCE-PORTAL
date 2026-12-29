@@ -19,6 +19,7 @@ type Quiz = {
 };
 
 type QuizIconName = "overview" | "live" | "draft" | "calendar" | "create" | "manage" | "questions" | "results" | "settings" | "offline";
+const OFFLINE_TEST_PREFIX = "[OFFLINE TEST] ";
 
 function QuizIcon({ name, className = "h-5 w-5" }: { name: QuizIconName; className?: string }) {
   const paths: Record<QuizIconName, string> = {
@@ -72,7 +73,7 @@ export default function TeacherQuizTestsPage() {
       console.error("Quiz loading error:", error);
       setQuizzes([]);
     } else {
-      setQuizzes((data || []) as Quiz[]);
+      setQuizzes(((data || []) as Quiz[]).filter((quiz) => !String(quiz.title || "").startsWith(OFFLINE_TEST_PREFIX)));
     }
 
   }
@@ -392,7 +393,7 @@ export default function TeacherQuizTestsPage() {
                   </span>
                 </div>
                 <h4 className="text-base font-black text-slate-950">Offline Tests</h4>
-                <p className="mt-1.5 text-xs leading-5 text-slate-600">Select a class, enter every student’s marks and see the class average.</p>
+                <p className="mt-1.5 text-xs leading-5 text-slate-600">Saved offline tests stay in their own section, separate from regular quiz drafts.</p>
                 <div className="mt-3 text-[10px] font-black uppercase tracking-wider text-cyan-700">Enter class marks</div>
               </button>
 

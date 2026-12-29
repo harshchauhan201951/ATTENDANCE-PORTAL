@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { isStudentEligibleForDate } from "../../../../lib/admission-date";
 
 export const runtime = "nodejs";
 
@@ -36,8 +37,8 @@ export async function POST(request: Request) {
 
     const [{ data: teacher, error: teacherError }, { data: quiz, error: quizError }, { data: student, error: studentError }] = await Promise.all([
       supabaseAdmin.from("teachers").select("id").eq("id", teacherId).maybeSingle(),
-      supabaseAdmin.from("quiz_tests").select("id,title,class_name,target_classes,pass_percentage").eq("id", quizId).maybeSingle(),
-      supabaseAdmin.from("students").select("id,class_name,is_active").eq("id", studentId).maybeSingle(),
+      supabaseAdmin.from("quiz_tests").select("id,title,class_name,target_classes,pass_percentage,scheduled_date").eq("id", quizId).maybeSingle(),
+      supabaseAdmin.from("students").select("id,class_name,is_active,admission_date,admission_history").eq("id", studentId).maybeSingle(),
     ]);
 
     if (teacherError) throw teacherError;
@@ -45,7 +46,14 @@ export async function POST(request: Request) {
     if (studentError) throw studentError;
     if (!teacher) return NextResponse.json({ success: false, error: "Teacher account was not found." }, { status: 404 });
     if (!quiz) return NextResponse.json({ success: false, error: "Quiz was not found." }, { status: 404 });
-    if (!student || student.is_active === false) return NextResponse.json({ success: false, error: "Active student was not found." }, { status: 404 });
+    if (!student) return NextResponse.json({ success: false, error: "Student was not found." }, { status: 404 });
+    const isOfflineTest = String(quiz.title || "").startsWith("[OFFLINE TEST] ");
+    const studentCanReceiveMarks = isOfflineTest
+      ? isStudentEligibleForDate(student.admission_date, student.admission_history, quiz.scheduled_date, student.is_active)
+      : student.is_active !== false;
+    if (!studentCanReceiveMarks) {
+      return NextResponse.json({ success: false, error: isOfflineTest ? "This student was not admitted and active on the offline test date." : "Active student was not found." }, { status: 404 });
+    }
 
     if (teacherId !== 1) {
       const { data: assignedRows, error: assignedError } = await supabaseAdmin.rpc("get_teacher_assigned_student_ids", { p_teacher_id: teacherId });
