@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import jsPDF from "jspdf";
 import * as XLSX from "xlsx";
 import { supabase } from "../../../../lib/supabase";
+import { isStudentEligibleForDate, type AdmissionHistoryEntry } from "../../../../lib/admission-date";
 import { downloadPdfFile } from "../../../../lib/download-pdf";
 import { downloadPdfPagesAsImages } from "../../../../lib/academy-report-export";
 import { getTeacherFeePdfLocks, useHindiPdfFont } from "../../../../lib/teacher-fee-pdf-lock";
 
-type Student = { id: number; student_name: string | null; student_username: string | null; class_name: string | null; is_active: boolean | null };
+type Student = { id: number; student_name: string | null; student_username: string | null; class_name: string | null; is_active: boolean | null; admission_date?: string | null; admission_history?: AdmissionHistoryEntry[] | null };
 type OfflineTest = { id: number; title: string; description: string | null; class_name: string | null; target_classes: string[] | null; scheduled_date: string | null; created_at: string | null; created_by: number | null };
 type Result = { id: number; student_id: number; total_marks: number | null; obtained_marks: number | null; percentage: number | null; submitted_at: string | null };
 
@@ -41,7 +42,7 @@ export default function TeacherOfflineTestsPage() {
     setLoading(true);
     const teacherId = Number(localStorage.getItem("attendance_teacher_id") || localStorage.getItem("teacherId") || localStorage.getItem("teacher_id"));
     const [studentsResponse, testsResponse, assignedResponse] = await Promise.all([
-      supabase.from("students").select("id,student_name,student_username,class_name,is_active").order("student_name"),
+      supabase.from("students").select("id,student_name,student_username,class_name,is_active,admission_date,admission_history").order("student_name"),
       supabase.from("quiz_tests").select("id,title,description,class_name,target_classes,scheduled_date,created_at,created_by").like("title", `${PREFIX}%`).order("created_at", { ascending: false }),
       Number.isInteger(teacherId) && teacherId > 1
         ? supabase.rpc("get_teacher_assigned_student_ids", { p_teacher_id: teacherId })
@@ -65,7 +66,9 @@ export default function TeacherOfflineTestsPage() {
     void loadWorkspace();
   }, [loadWorkspace]);
 
-  const classStudents = useMemo(() => students.filter((student) => student.is_active !== false).sort((a, b) => String(a.class_name || "").localeCompare(String(b.class_name || ""), undefined, { numeric: true, sensitivity: "base" }) || String(a.student_name || "").localeCompare(String(b.student_name || ""), undefined, { sensitivity: "base" })), [students]);
+  const classStudents = useMemo(() => students
+    .filter((student) => isStudentEligibleForDate(student.admission_date, student.admission_history, date, student.is_active))
+    .sort((a, b) => String(a.class_name || "").localeCompare(String(b.class_name || ""), undefined, { numeric: true, sensitivity: "base" }) || String(a.student_name || "").localeCompare(String(b.student_name || ""), undefined, { sensitivity: "base" })), [students, date]);
   const rows = useMemo(() => classStudents.map((student) => {
     const attendanceStatus = attendanceByStudent[student.id] || "";
     return {
@@ -451,7 +454,7 @@ export default function TeacherOfflineTestsPage() {
 
         <div className="grid min-w-0 grid-cols-1 gap-5">
           <section id="offline-test-entry" className="scroll-mt-24 min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-            <div className="mb-5 flex min-w-0 flex-wrap items-center justify-between gap-2"><div className="min-w-0"><h2 className="text-lg font-black">{editingTestId ? "Edit saved test marks" : "Enter class marks"}</h2><p className="text-xs text-slate-500">Every active student in the selected class is listed.</p></div><span className={`shrink-0 rounded-full px-3 py-1 text-[10px] font-black ${editingTestId ? "bg-amber-50 text-amber-700" : "bg-cyan-50 text-cyan-700"}`}>{editingTestId ? "EDITING SAVED TEST" : "NEW TEST"}</span></div>
+            <div className="mb-5 flex min-w-0 flex-wrap items-center justify-between gap-2"><div className="min-w-0"><h2 className="text-lg font-black">{editingTestId ? "Edit saved test marks" : "Enter class marks"}</h2><p className="text-xs text-slate-500">Students admitted and active on the selected test date are listed.</p></div><span className={`shrink-0 rounded-full px-3 py-1 text-[10px] font-black ${editingTestId ? "bg-amber-50 text-amber-700" : "bg-cyan-50 text-cyan-700"}`}>{editingTestId ? "EDITING SAVED TEST" : "NEW TEST"}</span></div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="text-xs font-bold text-slate-600">Test name<div className="mt-1.5 flex h-11 items-center rounded-xl border border-cyan-200 bg-cyan-50 px-3 text-sm font-black text-cyan-800">{editingTestId ? tests.find((test) => test.id === editingTestId)?.title.slice(PREFIX.length) : nextTestTitle}<span className="ml-2 text-[10px] font-semibold text-cyan-700">{editingTestId ? "Saved test" : "Auto numbered"}</span></div></div>
               <label className="text-xs font-bold text-slate-600">Test date<input type="date" value={date} onChange={(event) => setDate(event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-medium outline-none focus:border-cyan-400" /></label>
@@ -473,7 +476,7 @@ export default function TeacherOfflineTestsPage() {
               </div>
               <div className="mt-4 space-y-2 sm:hidden">{rows.map((row, index) => <article key={row.student.id} className="rounded-xl border border-slate-200 bg-white p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-black text-slate-800">{index + 1}. {row.student.student_name || "Unnamed student"}</p>{row.attendanceStatus === "absent" ? <span className="mt-1 inline-block rounded-full bg-red-50 px-2 py-1 text-[9px] font-black text-red-700">ABSENT · 0</span> : null}<p className="mt-1 truncate text-[10px] font-semibold text-slate-500">Class {row.student.class_name || "—"} · UID {row.student.student_username || `SDUID-${row.student.id}`}</p></div><label className="w-24 shrink-0 text-right text-[9px] font-bold uppercase text-slate-500">Obtained / {Number(totalMarks) || 100}<input aria-label={`Obtained marks for ${row.student.student_name || "student"}`} type="number" min="0" max={Number(totalMarks) || 100} step="0.01" placeholder="Marks" value={row.marks} onChange={(event) => setMarksByStudent((current) => ({ ...current, [row.student.id]: event.target.value }))} className="mt-1 h-9 w-full rounded-lg border border-slate-200 px-2 text-right text-sm font-black tabular-nums outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100" /></label></div></article>)}</div>
               <div className="mt-4 flex min-w-0 flex-col justify-between gap-3 sm:flex-row sm:items-center"><p className="text-[11px] text-slate-500">Marks stay on this screen until you press <strong>Save</strong>. Absent students are marked with attendance and start at <strong>0</strong>.</p><div className="flex flex-wrap gap-2"><button type="button" onClick={saveTest} disabled={saving || loading || attendanceLoading || rows.length === 0} className="min-h-11 rounded-xl bg-cyan-700 px-5 py-3 text-sm font-black text-white shadow-md shadow-cyan-100 transition hover:bg-cyan-800 disabled:cursor-not-allowed disabled:opacity-50">{saving ? "Saving student marks…" : editingTestId ? "Update saved test" : "Save test and all marks"}</button>{editingTestId ? <button type="button" onClick={cancelEdit} disabled={saving} className="min-h-11 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600">Cancel edit</button> : null}</div></div>
-            </> : <div className="mt-5 rounded-xl border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-500">{loading ? "Loading all students…" : "No active students are available in your roster."}</div>}
+            </> : <div className="mt-5 rounded-xl border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-500">{loading ? "Loading all students…" : "No students were admitted and active on this test date."}</div>}
           </section>
 
           <aside className="space-y-5">
