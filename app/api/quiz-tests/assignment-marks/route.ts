@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { isStudentRecordVisibleOnDate } from "../../../../lib/admission-date";
+import { isStudentEligibleForDate } from "../../../../lib/admission-date";
 
 export const runtime = "nodejs";
 
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
     if (!student) return NextResponse.json({ success: false, error: "Student was not found." }, { status: 404 });
     const isOfflineTest = String(quiz.title || "").startsWith("[OFFLINE TEST] ");
     const studentCanReceiveMarks = isOfflineTest
-      ? isStudentRecordVisibleOnDate(student.admission_date, student.admission_history, quiz.scheduled_date)
+      ? isStudentEligibleForDate(student.admission_date, student.admission_history, quiz.scheduled_date, student.is_active)
       : student.is_active !== false;
     if (!studentCanReceiveMarks) {
       return NextResponse.json({ success: false, error: isOfflineTest ? "This student was not admitted and active on the offline test date." : "Active student was not found." }, { status: 404 });

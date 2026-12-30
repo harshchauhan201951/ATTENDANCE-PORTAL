@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import jsPDF from "jspdf";
 import * as XLSX from "xlsx";
 import { supabase } from "../../../../lib/supabase";
-import { isStudentRecordVisibleOnDate, type AdmissionHistoryEntry } from "../../../../lib/admission-date";
+import { isStudentEligibleForDate, type AdmissionHistoryEntry } from "../../../../lib/admission-date";
 import { downloadPdfFile } from "../../../../lib/download-pdf";
 import { downloadPdfPagesAsImages } from "../../../../lib/academy-report-export";
 import { getTeacherFeePdfLocks, useHindiPdfFont } from "../../../../lib/teacher-fee-pdf-lock";
@@ -67,7 +67,7 @@ export default function TeacherOfflineTestsPage() {
   }, [loadWorkspace]);
 
   const classStudents = useMemo(() => students
-    .filter((student) => isStudentRecordVisibleOnDate(student.admission_date, student.admission_history, date))
+    .filter((student) => isStudentEligibleForDate(student.admission_date, student.admission_history, date, student.is_active))
     .sort((a, b) => String(a.class_name || "").localeCompare(String(b.class_name || ""), undefined, { numeric: true, sensitivity: "base" }) || String(a.student_name || "").localeCompare(String(b.student_name || ""), undefined, { sensitivity: "base" })), [students, date]);
   const rows = useMemo(() => classStudents.map((student) => {
     const attendanceStatus = attendanceByStudent[student.id] || "";
