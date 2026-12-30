@@ -82,6 +82,17 @@ function defaultFutureReleaseInput(testDate: string) {
 function cutoffDate(value: string) {
   return String(value || "").slice(0, 10);
 }
+function periodStartAfterPreviousMahaTest(testDate: string, monthKey: string, history: any[]) {
+  const cutoff = cutoffDate(testDate) || `${monthKey}-01`;
+  const priorDates = (history || [])
+    .map((row: any) => cutoffDate(String(row.test_date || "")))
+    .filter((date: string) => date && date < cutoff);
+  // Preserve the first recorded academy boundary while using the last MahaTest
+  // before the selected assessment date, even if its result was not released.
+  if (monthKey >= "2026-10" && cutoff > "2026-10-03") priorDates.push("2026-10-03");
+  const previousDate = priorDates.sort().at(-1) || "";
+  return previousDate ? addOneDay(previousDate) : "";
+}
 export default function MonthlyResultsPage() {
   const [monthKey, setMonthKey] = useState(currentMonth());
   const didCheckInitialPublishedMonth = useRef(false);
@@ -212,24 +223,15 @@ export default function MonthlyResultsPage() {
       // and are included below with the regular submitted quiz marks.
       const ss = (studentsRes.data || []).filter((s: any) => s.is_active !== false);
 
-      const releasedMonthKeys = new Set(periods.filter((period: any) => period.is_released).map((period: any) => String(period.month_key)));
-      const previousMahaRows = (mahaHistoryRes.data || [])
-        .filter((row: any) => String(row.month_key || "") < monthKey && releasedMonthKeys.has(String(row.month_key)) && String(row.test_date || "").slice(0, 10))
-        .sort((a: any, b: any) => String(a.test_date).slice(0, 10).localeCompare(String(b.test_date).slice(0, 10)));
-      const lastPreviousMahaDate = String(previousMahaRows.at(-1)?.test_date || "").slice(0, 10);
-      // The September 2026 MahaTest was held on 3 October; October results
-      // therefore begin with records dated 4 October, through the date chosen below.
-      const octoberBoundaryDate = monthKey === "2026-10" ? "2026-10-03" : "";
-      const previousMahaDate = [lastPreviousMahaDate, octoberBoundaryDate].filter(Boolean).sort().at(-1) || "";
-      const effectivePeriodStart = previousMahaDate ? addOneDay(previousMahaDate) : "";
       const savedMahaDate = String(savedData.mahatest?.test_date || "").slice(0, 10);
+      const effectivePeriodStart = periodStartAfterPreviousMahaTest(savedMahaDate, monthKey, mahaHistoryRes.data || []);
       // Leave a new result's date blank. Keep a previously saved, valid choice
       // when editing that same monthly result.
       const effectiveMahaDate = savedMahaDate && (!effectivePeriodStart || savedMahaDate >= effectivePeriodStart) ? savedMahaDate : "";
 
       setAllStudents(studentsRes.data || []); setStudents(ss); setQuizzes(allQuizRows); setQuizResults(allQuizResults); setTests(allWeeklyTestRows); setMahaHistory(mahaHistoryRes.data || []);
       setMahaDate(effectiveMahaDate);
-      setPeriodStart(effectivePeriodStart);
+      setPeriodStart(periodStartAfterPreviousMahaTest(effectiveMahaDate, monthKey, mahaHistoryRes.data || []));
       const period = savedData.period as any;
       if (period) {
         setPassPercentage(String(period.pass_percentage ?? 40));
@@ -867,7 +869,7 @@ export default function MonthlyResultsPage() {
         <label className={styles.field}>Result month<input type="month" value={monthKey} onChange={e=>setMonthKey(e.target.value)} /></label>
         <label className={styles.field}>Release date & time (IST)<input type="datetime-local" value={releaseInput} onChange={e=>setReleaseInput(e.target.value)} /></label>
         <label className={styles.field}>Pass percentage<input type="number" min="0" max="100" value={passPercentage} onChange={e=>setPassPercentage(e.target.value)} /></label>
-        <label className={styles.field}>MahaTest date<input type="date" min={periodStart || undefined} value={mahaDate} onChange={e=>{const value=e.target.value;setMahaDate(value);setReleaseInput(defaultReleaseInput(value));}} /></label>
+        <label className={styles.field}>MahaTest date<input type="date" min={periodStart || undefined} value={mahaDate} onChange={e=>{const value=e.target.value;setMahaDate(value);setPeriodStart(periodStartAfterPreviousMahaTest(value,monthKey,mahaHistory));setReleaseInput(defaultReleaseInput(value));setError("");}} /></label>
       </div>
       <div className={styles.periodNote}><span>✦</span><div><strong>2 hours · 100 marks · Result declared the next day</strong><small>Included records: {periodStart ? `from ${formatDate(periodStart)}` : "all available dates"} to {mahaDate ? formatDate(mahaDate) : "available dates (select a MahaTest date to set the cutoff)"}. Records from earlier monthly results are not repeated.</small></div></div>
       {error && <div className={styles.error}>{error}</div>}{message && <div className={styles.success}>{message}</div>}
