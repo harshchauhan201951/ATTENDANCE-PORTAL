@@ -159,13 +159,6 @@ export default function MonthlyResultsPage() {
   async function loadMonth() {
     setLoading(true); setError(""); setMessage("");
     try {
-      const teacherId = Number(localStorage.getItem("attendance_teacher_id") || localStorage.getItem("teacher_id") || "0");
-      let assigned: number[] | null = null;
-      if (teacherId !== 1) {
-        const { data, error } = await supabase.rpc("get_teacher_assigned_student_ids", { p_teacher_id: teacherId });
-        if (error) throw error;
-        assigned = (data || []).map((x: any) => Number(x.student_id));
-      }
       const savedRes = await fetch(`/api/monthly-results/publish?monthKey=${encodeURIComponent(monthKey)}`);
       const savedData = await savedRes.json();
       if (!savedRes.ok || !savedData.success) throw new Error(savedData.error || "Saved monthly result load failed.");
@@ -214,8 +207,10 @@ export default function MonthlyResultsPage() {
         if (!batch || batch.length < quizPageSize) break;
       }
       for (const r of [studentsRes, mahaHistoryRes]) if (r.error) throw r.error;
-      // Deactivated students stay in the published archive, but are excluded from new/current result rosters.
-      const ss = (studentsRes.data || []).filter((s: any) => s.is_active !== false && (!assigned || assigned.includes(Number(s.id))));
+      // Monthly results are academy-wide: show every currently active student,
+      // regardless of teacher assignment. Offline quiz scores share quiz_results
+      // and are included below with the regular submitted quiz marks.
+      const ss = (studentsRes.data || []).filter((s: any) => s.is_active !== false);
 
       const releasedMonthKeys = new Set(periods.filter((period: any) => period.is_released).map((period: any) => String(period.month_key)));
       const previousMahaRows = (mahaHistoryRes.data || [])
