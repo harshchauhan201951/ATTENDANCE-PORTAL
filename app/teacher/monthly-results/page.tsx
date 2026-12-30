@@ -447,7 +447,6 @@ export default function MonthlyResultsPage() {
     try {
       if (!mahaDate) throw new Error("Please select the MahaTest date first.");
       if (periodStart && mahaDate < periodStart) throw new Error(`Choose a MahaTest date on or after ${formatDate(periodStart)}.`);
-      if (!isSaturday(mahaDate)) throw new Error("MahaTest date must be a Saturday.");
       const releaseIso = releaseInput ? isoForISTDateTime(releaseInput) : null;
       if ((action === "schedule" || action === "publish") && !releaseIso) throw new Error("Please select a valid release date/time.");
       if (action === "schedule" && releaseIso && new Date(releaseIso).getTime() <= Date.now()) throw new Error("Choose a future date and time for the student result announcement.");
