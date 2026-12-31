@@ -118,9 +118,13 @@ export async function GET(request: Request) {
       const {data:due,error:dueError}=await supabaseAdmin.from("monthly_result_periods").select("id,month_key").eq("is_released",false).lte("scheduled_release_at",now);
       if(dueError) throw dueError;
       for(const p of due||[]){const {data:releasedRow,error}=await supabaseAdmin.from("monthly_result_periods").update({is_released:true,released_at:now,updated_at:now}).eq("id",p.id).eq("is_released",false).select("id").maybeSingle();if(error)throw error;if(releasedRow)await notifyMonthlyResult(request,String(p.month_key));}
-      const {data,error}=await supabaseAdmin.from("monthly_result_periods").select("*").order("month_key",{ascending:false});
-      if(error) throw error;
-      return NextResponse.json({success:true,periods:data||[]});
+      const [periodsResult,mahaHistoryResult]=await Promise.all([
+        supabaseAdmin.from("monthly_result_periods").select("*").order("month_key",{ascending:false}),
+        supabaseAdmin.from("monthly_mahatests").select("month_key,test_date").order("test_date"),
+      ]);
+      if(periodsResult.error) throw periodsResult.error;
+      if(mahaHistoryResult.error) throw mahaHistoryResult.error;
+      return NextResponse.json({success:true,periods:periodsResult.data||[],mahatestHistory:mahaHistoryResult.data||[]});
     }
     const summaryMode=url.searchParams.get("summary");
     if(monthKey&&(summaryMode==="top"||summaryMode==="all")){

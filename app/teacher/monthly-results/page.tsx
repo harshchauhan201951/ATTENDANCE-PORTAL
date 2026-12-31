@@ -176,6 +176,7 @@ export default function MonthlyResultsPage() {
       const listRes = await fetch("/api/monthly-results/publish?list=1");
       const listData = await listRes.json();
       const periods = listRes.ok && listData.success ? listData.periods || [] : [];
+      const mahaHistoryRows = listRes.ok && listData.success && Array.isArray(listData.mahatestHistory) ? listData.mahatestHistory : [];
       setSavedPeriods(periods);
       if (!didCheckInitialPublishedMonth.current) {
         didCheckInitialPublishedMonth.current = true;
@@ -185,10 +186,7 @@ export default function MonthlyResultsPage() {
           return;
         }
       }
-      const [studentsRes, mahaHistoryRes] = await Promise.all([
-        supabase.from("students").select("id,student_name,student_username,class_name,father_name,admission_date,is_active").order("class_name").order("student_name"),
-        supabase.from("monthly_mahatests").select("month_key,test_date").order("test_date"),
-      ]);
+      const studentsRes = await supabase.from("students").select("id,student_name,student_username,class_name,father_name,admission_date,is_active").order("class_name").order("student_name");
       const allQuizRows: any[] = [];
       const quizTestsPageSize = 1000;
       for (let from = 0; ; from += quizTestsPageSize) {
@@ -217,21 +215,21 @@ export default function MonthlyResultsPage() {
         allQuizResults.push(...(batch || []));
         if (!batch || batch.length < quizPageSize) break;
       }
-      for (const r of [studentsRes, mahaHistoryRes]) if (r.error) throw r.error;
+      if (studentsRes.error) throw studentsRes.error;
       // Monthly results are academy-wide: show every currently active student,
       // regardless of teacher assignment. Offline quiz scores share quiz_results
       // and are included below with the regular submitted quiz marks.
       const ss = (studentsRes.data || []).filter((s: any) => s.is_active !== false);
 
       const savedMahaDate = String(savedData.mahatest?.test_date || "").slice(0, 10);
-      const effectivePeriodStart = periodStartAfterPreviousMahaTest(savedMahaDate, monthKey, mahaHistoryRes.data || []);
+      const effectivePeriodStart = periodStartAfterPreviousMahaTest(savedMahaDate, monthKey, mahaHistoryRows);
       // Leave a new result's date blank. Keep a previously saved, valid choice
       // when editing that same monthly result.
       const effectiveMahaDate = savedMahaDate && (!effectivePeriodStart || savedMahaDate >= effectivePeriodStart) ? savedMahaDate : "";
 
-      setAllStudents(studentsRes.data || []); setStudents(ss); setQuizzes(allQuizRows); setQuizResults(allQuizResults); setTests(allWeeklyTestRows); setMahaHistory(mahaHistoryRes.data || []);
+      setAllStudents(studentsRes.data || []); setStudents(ss); setQuizzes(allQuizRows); setQuizResults(allQuizResults); setTests(allWeeklyTestRows); setMahaHistory(mahaHistoryRows);
       setMahaDate(effectiveMahaDate);
-      setPeriodStart(periodStartAfterPreviousMahaTest(effectiveMahaDate, monthKey, mahaHistoryRes.data || []));
+      setPeriodStart(periodStartAfterPreviousMahaTest(effectiveMahaDate, monthKey, mahaHistoryRows));
       const period = savedData.period as any;
       if (period) {
         setPassPercentage(String(period.pass_percentage ?? 40));
