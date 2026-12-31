@@ -37,6 +37,8 @@ export type MonthlyResultPaperPhoto = {
   signedUrl?: string;
 };
 
+export type MonthlyResultPaperPdf = MonthlyResultPaperPhoto;
+
 export type MonthlyResultSnapshot = {
   monthKey: string;
   monthLabel: string;
@@ -78,6 +80,7 @@ export type MonthlyResultSnapshot = {
   award?: string;
   awardGroup?: string;
   paperPhotos?: MonthlyResultPaperPhoto[];
+  paperPdfs?: MonthlyResultPaperPdf[];
 };
 
 export function monthKeyFromDate(value: string): string {

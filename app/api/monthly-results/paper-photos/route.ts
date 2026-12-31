@@ -2,14 +2,15 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { readStudentSession } from "../../../../lib/server/student-session";
-import type { MonthlyResultPaperPhoto, MonthlyResultSnapshot } from "../../../../lib/monthly-result";
+import type { MonthlyResultPaperPhoto, MonthlyResultPaperPdf, MonthlyResultSnapshot } from "../../../../lib/monthly-result";
 
 export const runtime = "nodejs";
 
 const BUCKET = "monthly-result-paper-photos";
-const MAX_FILE_SIZE = 8 * 1024 * 1024;
+const MAX_FILE_SIZE = 20 * 1024 * 1024;
 const MAX_PHOTOS_PER_STUDENT = 10;
-const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const MAX_PDFS_PER_STUDENT = 5;
+const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY;
 const admin = supabaseUrl && serviceKey
@@ -31,12 +32,17 @@ function validMonthKey(value: unknown): value is string {
 
 async function ensureBucket() {
   if (!admin) throw new Error("Supabase service configuration is missing.");
-  const { error } = await admin.storage.createBucket(BUCKET, {
+  const options = {
     public: false,
     fileSizeLimit: MAX_FILE_SIZE,
     allowedMimeTypes: [...ALLOWED_TYPES],
-  });
+  };
+  const { error } = await admin.storage.createBucket(BUCKET, options);
   if (error && !/already exists|duplicate/i.test(error.message)) throw new Error(error.message);
+  if (error) {
+    const { error: updateError } = await admin.storage.updateBucket(BUCKET, options);
+    if (updateError) throw new Error(updateError.message);
+  }
 }
 
 async function teacherCanAccessStudent(teacherId: number, studentId: number) {
@@ -58,6 +64,7 @@ export async function POST(request: Request) {
     const studentId = positiveInt(body?.studentId);
     const monthKey = body?.monthKey;
     const action = String(body?.action || "prepare");
+    const kind = body?.kind === "pdf" ? "pdf" : "photo";
     if (!teacherId || !studentId || !validMonthKey(monthKey)) return responseError("Choose a valid student and result month.");
     if (!(await teacherCanAccessStudent(teacherId, studentId))) return responseError("This student is not assigned to your teacher account.", 403);
 
@@ -65,21 +72,24 @@ export async function POST(request: Request) {
     if (rowError) throw new Error(rowError.message);
     if (!row?.snapshot) return responseError("Save this monthly result first, then upload the student's paper photos.", 409);
 
-    const current = Array.isArray((row.snapshot as MonthlyResultSnapshot).paperPhotos)
-      ? (row.snapshot as MonthlyResultSnapshot).paperPhotos || []
-      : [];
+    const current = kind === "pdf"
+      ? (Array.isArray((row.snapshot as MonthlyResultSnapshot).paperPdfs) ? (row.snapshot as MonthlyResultSnapshot).paperPdfs || [] : [])
+      : (Array.isArray((row.snapshot as MonthlyResultSnapshot).paperPhotos) ? (row.snapshot as MonthlyResultSnapshot).paperPhotos || [] : []);
+    const maxFiles = kind === "pdf" ? MAX_PDFS_PER_STUDENT : MAX_PHOTOS_PER_STUDENT;
+    const allowedTypes = kind === "pdf" ? new Set(["application/pdf"]) : new Set(["image/jpeg", "image/png", "image/webp"]);
+    const fileLabel = kind === "pdf" ? "PDF" : "paper photo";
     const storage = admin.storage.from(BUCKET);
     if (action === "prepare") {
       const files = Array.isArray(body?.files) ? body.files as Array<{ name?: unknown; type?: unknown; size?: unknown }> : [];
-      if (!files.length) return responseError("Choose at least one JPG, PNG, or WebP paper photo.");
-      if (files.length > MAX_PHOTOS_PER_STUDENT) return responseError(`Upload up to ${MAX_PHOTOS_PER_STUDENT} photos at a time.`);
-      if (files.some((file) => typeof file.type !== "string" || !ALLOWED_TYPES.has(file.type))) return responseError("Paper photos must be JPG, PNG, or WebP images.", 415);
-      if (files.some((file) => !Number.isFinite(Number(file.size)) || Number(file.size) <= 0 || Number(file.size) > MAX_FILE_SIZE)) return responseError("Each paper photo must be 8 MB or smaller.", 413);
-      if (current.length + files.length > MAX_PHOTOS_PER_STUDENT) return responseError(`This student can have up to ${MAX_PHOTOS_PER_STUDENT} paper photos per monthly result.`);
+      if (!files.length) return responseError(kind === "pdf" ? "Choose a PDF to upload." : "Choose at least one JPG, PNG, or WebP paper photo.");
+      if (files.length > maxFiles) return responseError(`Upload up to ${maxFiles} ${kind === "pdf" ? "PDF files" : "photos"} at a time.`);
+      if (files.some((file) => typeof file.type !== "string" || !allowedTypes.has(file.type))) return responseError(kind === "pdf" ? "Only PDF files are allowed." : "Paper photos must be JPG, PNG, or WebP images.", 415);
+      if (files.some((file) => !Number.isFinite(Number(file.size)) || Number(file.size) <= 0 || Number(file.size) > MAX_FILE_SIZE)) return responseError(`Each ${fileLabel} must be 20 MB or smaller.`, 413);
+      if (current.length + files.length > maxFiles) return responseError(`This student can have up to ${maxFiles} ${kind === "pdf" ? "PDF files" : "paper photos"} per monthly result.`);
       await ensureBucket();
       const uploads = await Promise.all(files.map(async (file) => {
         const type = String(file.type);
-        const extension = type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg";
+        const extension = type === "application/pdf" ? "pdf" : type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg";
         const path = `${monthKey}/${studentId}/${randomUUID()}.${extension}`;
         const { data, error } = await storage.createSignedUploadUrl(path, { upsert: false });
         if (error) throw new Error(error.message);
@@ -90,26 +100,28 @@ export async function POST(request: Request) {
 
     if (action !== "complete") return responseError("Unsupported paper photo action.");
     const uploads = Array.isArray(body?.uploads) ? body.uploads as Array<{ path?: unknown; name?: unknown }> : [];
-    if (!uploads.length || uploads.length > MAX_PHOTOS_PER_STUDENT) return responseError("No uploaded paper photos were found.");
-    if (current.length + uploads.length > MAX_PHOTOS_PER_STUDENT) return responseError(`This student can have up to ${MAX_PHOTOS_PER_STUDENT} paper photos per monthly result.`);
-    const additions: MonthlyResultPaperPhoto[] = uploads.map((upload) => ({
+    if (!uploads.length || uploads.length > maxFiles) return responseError(`No uploaded ${kind === "pdf" ? "PDFs" : "paper photos"} were found.`);
+    if (current.length + uploads.length > maxFiles) return responseError(`This student can have up to ${maxFiles} ${kind === "pdf" ? "PDF files" : "paper photos"} per monthly result.`);
+    const additions: Array<MonthlyResultPaperPhoto | MonthlyResultPaperPdf> = uploads.map((upload) => ({
       path: String(upload.path || ""),
       name: String(upload.name || "Paper photo").slice(0, 160),
       uploadedAt: new Date().toISOString(),
     }));
     const folder = `${monthKey}/${studentId}`;
     if (additions.some((photo) => !photo.path.startsWith(`${folder}/`) || photo.path.includes("..") || current.some((old) => old.path === photo.path))) {
-      return responseError("The uploaded photos do not belong to this student's result.", 403);
+      return responseError(`The uploaded ${kind === "pdf" ? "PDFs" : "photos"} do not belong to this student's result.`, 403);
     }
     const { data: storedFiles, error: listError } = await storage.list(folder, { limit: 100 });
     if (listError) throw new Error(listError.message);
     const storedNames = new Set((storedFiles || []).map((file) => `${folder}/${file.name}`));
-    if (additions.some((photo) => !storedNames.has(photo.path))) return responseError("A paper photo did not finish uploading. Please try again.", 400);
+    if (additions.some((photo) => !storedNames.has(photo.path))) return responseError(`A paper ${kind === "pdf" ? "PDF" : "photo"} did not finish uploading. Please try again.`, 400);
 
-    const nextSnapshot = { ...(row.snapshot as MonthlyResultSnapshot), paperPhotos: [...current, ...additions] };
+    const nextSnapshot = kind === "pdf"
+      ? { ...(row.snapshot as MonthlyResultSnapshot), paperPdfs: [...current, ...additions] }
+      : { ...(row.snapshot as MonthlyResultSnapshot), paperPhotos: [...current, ...additions] };
     const { error: updateError } = await admin.from("monthly_results").update({ snapshot: nextSnapshot, updated_at: new Date().toISOString() }).eq("month_key", monthKey).eq("student_id", studentId);
     if (updateError) throw new Error(updateError.message);
-    return NextResponse.json({ success: true, photos: nextSnapshot.paperPhotos });
+    return NextResponse.json({ success: true, [kind === "pdf" ? "pdfs" : "photos"]: kind === "pdf" ? nextSnapshot.paperPdfs : nextSnapshot.paperPhotos });
   } catch (error) {
     return responseError(error instanceof Error ? error.message : "Paper photo upload failed.", 500);
   }
@@ -140,7 +152,8 @@ export async function GET(request: Request) {
         const studentId = Number(row.student_id);
         const folder = `${monthKey}/${studentId}/`;
         const photos = Array.isArray(row.snapshot?.paperPhotos) ? row.snapshot.paperPhotos : [];
-        return photos.filter((photo: any) => typeof photo.path === "string" && photo.path.startsWith(folder) && !photo.path.includes("..")).map((photo: MonthlyResultPaperPhoto) => ({ studentId, ...photo }));
+        const pdfs = Array.isArray(row.snapshot?.paperPdfs) ? row.snapshot.paperPdfs : [];
+        return [...photos, ...pdfs].filter((photo: any) => typeof photo.path === "string" && photo.path.startsWith(folder) && !photo.path.includes("..")).map((photo: MonthlyResultPaperPhoto) => ({ studentId, ...photo }));
       });
       const signedByPath = new Map<string, string>();
       const paths = Array.from(new Set(entries.map((photo: MonthlyResultPaperPhoto) => photo.path)));
@@ -180,11 +193,18 @@ export async function GET(request: Request) {
     const photos = Array.isArray((row?.snapshot as MonthlyResultSnapshot | null)?.paperPhotos)
       ? (row?.snapshot as MonthlyResultSnapshot).paperPhotos || []
       : [];
+    const pdfs = Array.isArray((row?.snapshot as MonthlyResultSnapshot | null)?.paperPdfs)
+      ? (row?.snapshot as MonthlyResultSnapshot).paperPdfs || []
+      : [];
     const signedPhotos = await Promise.all(photos.map(async (photo) => {
       const { data, error: signedError } = await admin!.storage.from(BUCKET).createSignedUrl(photo.path, 60 * 60);
       return signedError ? null : { ...photo, signedUrl: data.signedUrl };
     }));
-    return NextResponse.json({ success: true, photos: signedPhotos.filter(Boolean) }, { headers: { "Cache-Control": "no-store" } });
+    const signedPdfs = await Promise.all(pdfs.map(async (pdf) => {
+      const { data, error: signedError } = await admin!.storage.from(BUCKET).createSignedUrl(pdf.path, 60 * 60);
+      return signedError ? null : { ...pdf, signedUrl: data.signedUrl };
+    }));
+    return NextResponse.json({ success: true, photos: signedPhotos.filter(Boolean), pdfs: signedPdfs.filter(Boolean) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return responseError(error instanceof Error ? error.message : "Paper photos could not be loaded.", 500);
   }
