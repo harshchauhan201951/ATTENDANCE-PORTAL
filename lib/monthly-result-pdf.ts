@@ -18,7 +18,7 @@ function dateLabel(value: string) {
 export async function buildMonthlyResultPdf(
   snapshot: MonthlyResultSnapshot,
   paperPhotos: Array<{ name: string; dataUrl: string }> = [],
-  options: { feePending?: boolean; feeMessage?: string } = {},
+  options: { feePending?: boolean; feeMessage?: string; hideRecognition?: boolean } = {},
 ) {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   if (options.feePending) await useHindiPdfFont(doc);
@@ -198,7 +198,7 @@ export async function buildMonthlyResultPdf(
     doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...INK); doc.text(label, left + 2, y);
     doc.setFont("helvetica", "bold"); doc.text(value, right - 2, y, { align: "right" }); y += 7;
   });
-  if (snapshot.position || snapshot.award) {
+  if (!options.hideRecognition && (snapshot.position || snapshot.award)) {
     y += 3;
     const recognition = [snapshot.position ? `Class position: ${snapshot.position}` : "", snapshot.award ? `Award: ${snapshot.awardGroup ? `${snapshot.award} (${snapshot.awardGroup})` : snapshot.award}` : ""].filter(Boolean).join("   ·   ");
     ensure(10, "Recognition"); doc.setTextColor(...GOLD); doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.text(wrapped(recognition, right - left), left + 2, y); y += 8;
