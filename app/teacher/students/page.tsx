@@ -56,6 +56,22 @@ export default function TeacherStudentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [exportingDirectory, setExportingDirectory] = useState<"pdf" | "excel" | "images" | null>(null);
+
+  async function exportDirectory(format: "pdf" | "excel" | "images") {
+    if (!students.length || exportingDirectory) return;
+    setExportingDirectory(format);
+    setError("");
+    try {
+      const exports = await import("../../../lib/student-directory-export");
+      if (format === "excel") exports.downloadStudentDirectoryExcel(students);
+      else await exports.downloadStudentDirectoryReport(students, format === "images");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Student download could not be prepared.");
+    } finally {
+      setExportingDirectory(null);
+    }
+  }
 
   const [editingStudent, setEditingStudent] =
     useState<Student | null>(null);
@@ -977,6 +993,16 @@ export default function TeacherStudentsPage() {
             >
               Add Students
             </button>
+          </div>
+
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "0 12px 14px" }} aria-label="Download student directory">
+            {(["pdf", "excel", "images"] as const).map((format) => (
+              <button key={format} type="button" disabled={loading || !students.length || exportingDirectory !== null}
+                onClick={() => void exportDirectory(format)}
+                style={{ border: 0, borderRadius: 9, padding: "9px 13px", fontSize: 12, fontWeight: 800, background: format === "excel" ? "#176b45" : format === "images" ? "#6043a5" : "#164b8c", color: "#fff", cursor: loading || !students.length || exportingDirectory ? "wait" : "pointer", opacity: loading || !students.length || exportingDirectory ? 0.7 : 1 }}>
+                {exportingDirectory === format ? "Preparing…" : `↓ Download ${format === "pdf" ? "PDF" : format === "excel" ? "Excel" : "Images"}`}
+              </button>
+            ))}
           </div>
 
           {admissionHistoryMigrationMissing && (
